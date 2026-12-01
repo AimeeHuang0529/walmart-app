@@ -1,0 +1,1894 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="theme-color" content="#0071dc" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>Walmart Brain · 沃尔玛独立电子员工终端</title>
+  <!-- SheetJS 用于本地毫秒级解析 Excel/CSV 报表（数据绝不上传第三方服务器） -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Marked 用于优美渲染 Markdown 知识文档 -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <style>
+    :root {
+      --wm-blue: #0071dc;
+      --wm-blue-dark: #004f9a;
+      --wm-gold: #ffc220;
+      --bg: #f3f6fa;
+      --card: #ffffff;
+      --text: #1a202c;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --danger: #dc2626;
+      --success: #16a34a;
+      --warning: #d97706;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100dvh;
+      display: flex;
+      overflow: hidden;
+    }
+    /* 桌面侧边栏 & 手机底部导航 */
+    .sidebar {
+      width: 240px;
+      background: linear-gradient(180deg, #003d79 0%, #00274e 100%);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      padding: 20px 14px;
+      flex-shrink: 0;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 10px 20px;
+      border-bottom: 1px solid rgba(255,255,255,0.12);
+      margin-bottom: 16px;
+    }
+    .brand-logo {
+      width: 38px; height: 38px;
+      border-radius: 10px;
+      background: var(--wm-blue);
+      border: 2px solid var(--wm-gold);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 900; font-size: 20px; color: var(--wm-gold);
+    }
+    .brand-title { font-size: 15px; font-weight: 700; line-height: 1.25; }
+    .brand-sub { font-size: 11px; color: rgba(255,255,255,0.7); }
+    .nav-btn {
+      display: flex; align-items: center; gap: 10px;
+      width: 100%; padding: 12px 14px;
+      border: none; border-radius: 10px;
+      background: transparent; color: rgba(255,255,255,0.82);
+      font-size: 14px; font-weight: 500; cursor: pointer;
+      text-align: left; margin-bottom: 6px; transition: all 0.18s;
+    }
+    .nav-btn:hover { background: rgba(255,255,255,0.1); color: #fff; }
+    .nav-btn.active { background: var(--wm-blue); color: #fff; font-weight: 600; box-shadow: 0 4px 12px rgba(0,113,220,0.4); }
+    .status-box {
+      margin-top: auto;
+      background: rgba(255,255,255,0.08);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 12px;
+      line-height: 1.6;
+    }
+    .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+    .dot.ok { background: #22c55e; }
+    .dot.warn { background: #f59e0b; }
+
+    /* 主内容区 */
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      overflow: hidden;
+    }
+    .topbar {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .topbar h2 { font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .badge {
+      font-size: 11px; padding: 3px 8px; border-radius: 20px;
+      background: #e0f2fe; color: #0369a1; font-weight: 600;
+    }
+    .panel {
+      display: none;
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px 20px;
+    }
+    .panel.active { display: flex; flex-direction: column; }
+
+    /* 对话工作台 */
+    #panel-chat { padding: 0; }
+    .chat-stream {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .msg {
+      max-width: 88%;
+      padding: 14px 16px;
+      border-radius: 14px;
+      font-size: 14px;
+      line-height: 1.65;
+      word-break: break-word;
+    }
+    .msg.ai {
+      align-self: flex-start;
+      background: var(--card);
+      border: 1px solid var(--border);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.03);
+    }
+    .msg.user {
+      align-self: flex-end;
+      background: var(--wm-blue);
+      color: #fff;
+    }
+    .msg h1, .msg h2, .msg h3 { margin: 10px 0 6px; font-size: 15px; }
+    .msg ul, .msg ol { padding-left: 20px; margin: 6px 0; }
+    .msg table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 12.5px; display: block; overflow-x: auto; }
+    .msg th, .msg td { border: 1px solid var(--border); padding: 6px 9px; text-align: left; }
+    .msg th { background: #f8fafc; }
+    .msg code { background: rgba(0,0,0,0.06); padding: 2px 5px; border-radius: 4px; font-size: 12.5px; }
+    .msg.user code { background: rgba(255,255,255,0.2); }
+
+    .chat-composer {
+      background: var(--card);
+      border-top: 1px solid var(--border);
+      padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
+    }
+    .quick-chips {
+      display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px;
+      scrollbar-width: none;
+    }
+    .quick-chips::-webkit-scrollbar { display: none; }
+    .chip {
+      white-space: nowrap;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #334155;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .chip:hover { border-color: var(--wm-blue); color: var(--wm-blue); background: #eff6ff; }
+    .attachment-preview {
+      display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;
+    }
+    .att-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8;
+      padding: 4px 10px; border-radius: 8px; font-size: 12px;
+    }
+    .att-pill button { border: none; background: none; color: #dc2626; cursor: pointer; font-weight: bold; }
+    .input-row {
+      display: flex; gap: 8px; align-items: flex-end;
+    }
+    .tool-icon-btn {
+      width: 40px; height: 40px; border-radius: 10px;
+      border: 1px solid var(--border); background: #f8fafc;
+      font-size: 18px; cursor: pointer; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .tool-icon-btn:hover { background: #e2e8f0; }
+    textarea#chat-input {
+      flex: 1; min-height: 42px; max-height: 130px;
+      padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px;
+      font-size: 14px; font-family: inherit; resize: none; outline: none;
+    }
+    textarea#chat-input:focus { border-color: var(--wm-blue); }
+    .send-btn {
+      height: 42px; padding: 0 18px; border: none; border-radius: 10px;
+      background: var(--wm-blue); color: #fff; font-weight: 600; font-size: 14px;
+      cursor: pointer; flex-shrink: 0;
+    }
+    .send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .action-btn-inline {
+      margin-top: 10px; padding: 7px 13px; border-radius: 8px;
+      border: 1px solid var(--wm-blue); background: #eff6ff; color: var(--wm-blue);
+      font-size: 12.5px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .action-btn-inline:hover { background: var(--wm-blue); color: #fff; }
+
+    /* 通用卡片与表单 */
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 18px; margin-bottom: 16px;
+    }
+    .card h3 { font-size: 15px; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .kpi {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px;
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); }
+    .kpi-val { font-size: 22px; font-weight: 800; margin-top: 4px; color: var(--text); }
+    .kpi-sub { font-size: 11.5px; margin-top: 4px; color: var(--muted); }
+
+    .form-group { margin-bottom: 14px; }
+    .form-group label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 5px; }
+    .form-group input, .form-group select {
+      width: 100%; padding: 9px 12px; border: 1px solid var(--border);
+      border-radius: 8px; font-size: 14px; outline: none;
+    }
+    .form-hint { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.5; }
+    .btn-primary {
+      background: var(--wm-blue); color: #fff; border: none;
+      padding: 9px 16px; border-radius: 8px; font-size: 13.5px; font-weight: 600; cursor: pointer;
+    }
+    .btn-outline {
+      background: #fff; color: var(--text); border: 1px solid var(--border);
+      padding: 9px 16px; border-radius: 8px; font-size: 13.5px; font-weight: 600; cursor: pointer;
+    }
+    .folder-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .doc-item {
+      padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px;
+      margin-bottom: 8px; cursor: pointer; background: #fff; transition: 0.15s;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .doc-item:hover { border-color: var(--wm-blue); background: #f8fbff; }
+    .data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .data-table th, .data-table td { border-bottom: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+    .data-table th { background: #f8fafc; font-weight: 600; color: #475569; }
+    .tag-red { background: #fee2e2; color: #b91c1c; padding: 2px 7px; border-radius: 5px; font-size: 11px; font-weight: 600; }
+    .tag-green { background: #dcfce7; color: #15803d; padding: 2px 7px; border-radius: 5px; font-size: 11px; font-weight: 600; }
+    .tag-amber { background: #fef3c7; color: #b45309; padding: 2px 7px; border-radius: 5px; font-size: 11px; font-weight: 600; }
+
+    /* 手机端自适应底部栏 */
+    @media (max-width: 768px) {
+      body { flex-direction: column; }
+      .sidebar {
+        width: 100%; height: auto; flex-direction: row;
+        padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+        order: 2; justify-content: space-around;
+        background: #ffffff; border-top: 1px solid var(--border);
+      }
+      .brand, .status-box { display: none; }
+      .nav-btn {
+        flex-direction: column; gap: 3px; padding: 6px 4px; margin: 0;
+        font-size: 11px; color: #64748b; text-align: center; justify-content: center;
+      }
+      .nav-btn.active { background: transparent; color: var(--wm-blue); box-shadow: none; }
+      .main { height: auto; flex: 1; order: 1; }
+      .msg { max-width: 94%; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 导航栏 -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo">W</div>
+      <div>
+        <div class="brand-title">Walmart Brain</div>
+        <div class="brand-sub">沃尔玛独立电子员工 v2.0</div>
+      </div>
+    </div>
+    <button class="nav-btn active" onclick="switchTab('chat', this)">💬 <span>全能军师对话</span></button>
+    <button class="nav-btn" onclick="switchTab('kb', this)">📚 <span>随身知识库</span></button>
+    <button class="nav-btn" onclick="switchTab('calc', this)">📊 <span>报表秒算仪</span></button>
+    <button class="nav-btn" onclick="switchTab('settings', this)">⚙️ <span>钥匙与配置</span></button>
+
+    <div class="status-box" id="sidebar-status">
+      <div><span class="dot warn" id="dot-gh"></span>GitHub 仓库：<span id="txt-gh">待连接</span></div>
+      <div><span class="dot warn" id="dot-ai"></span>AI 引擎：<span id="txt-ai">待配置</span></div>
+      <div><span class="dot warn" id="dot-local"></span>直连抓文：<span id="txt-local">检测中</span></div>
+    </div>
+  </aside>
+
+  <!-- 主工作区 -->
+  <main class="main">
+    <header class="topbar">
+      <h2 id="topbar-title">💬 沃尔玛全能电子员工</h2>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <button class="chip" onclick="pullCloudChatHistory(true)" title="从 GitHub 同步电脑/iPad/手机最新对话">🔄 多端同步</button>
+        <button class="chip" onclick="archiveAndClearChat()" title="将当前讨论存档并开启新话题">🧹 新话题</button>
+        <span class="badge" id="repo-badge">100% 独立私有 · 多端同步</span>
+      </div>
+    </header>
+
+    <!-- 1. 对话工作台 -->
+    <section class="panel active" id="panel-chat">
+      <div class="chat-stream" id="chat-stream">
+        <div class="msg ai">
+          <strong>👋 您好！我是您的独立【沃尔玛跨境电商全能电子员工】。</strong><br/>
+          我不依赖任何国内第三方智能体平台，直接点对点连接您的 <strong>GitHub 私有知识库</strong>，内置<strong>沃尔玛确定性代码精算引擎</strong>。<br/><br/>
+          您可以随时在<strong>手机或电脑</strong>上对我做两件事：<br/>
+          1️⃣ <strong>随手投喂归档</strong>：把平台经理分享的文字、聊天截图、或沃尔玛文章发给我，我自动提炼【核心动作+避坑红线】存入 GitHub 对应抽屉，并对比旧策略冲突。<br/>
+          2️⃣ <strong>精准算表定策略</strong>：点下方 <code>📊</code> 上传沃尔玛销售/广告报表（或点下方<strong>🧪 一键体验样例报表</strong>），我先用代码 100% 算准 <strong>第一竞价虚高词、零单否词、LQS低分款、Buy Box 与 WFS 库存预警</strong>，再结合您的知识库给出精准调价清单！
+        </div>
+      </div>
+
+      <div class="chat-composer">
+        <div class="quick-chips">
+          <button class="chip" onclick="runAutoWalmartSync(false)" style="border-color:#0071dc;color:#fff;background:#0071dc;font-weight:600;">🤖 自动巡检沃尔玛最新文章并存档</button>
+          <button class="chip" onclick="fillTemplate('wechat')" style="border-color:#16a34a;color:#15803d;background:#f0fdf4;font-weight:600;">🔗 贴公众号链接直连入库(免复制)</button>
+          <button class="chip" onclick="loadSampleAndDiagnose()">🧪 一键体验：沃尔玛样例报表深度诊断</button>
+          <button class="chip" onclick="fillTemplate('archive')">📝 模板：投喂沃尔玛经理实战建议</button>
+          <button class="chip" onclick="document.getElementById('file-sheet').click()">📊 上传 Excel / CSV 报表</button>
+        </div>
+        <div class="attachment-preview" id="att-preview"></div>
+        <div class="input-row">
+          <input type="file" id="file-img" accept="image/*" multiple style="display:none" onchange="handleImageUpload(event)" />
+          <input type="file" id="file-sheet" accept=".csv,.xlsx,.xls" style="display:none" onchange="handleSheetUpload(event, false)" />
+          <button class="tool-icon-btn" title="上传截图/拍照识图归档" onclick="document.getElementById('file-img').click()">📷</button>
+          <button class="tool-icon-btn" title="上传沃尔玛销售/广告表格" onclick="document.getElementById('file-sheet').click()">📊</button>
+          <textarea id="chat-input" rows="1" placeholder="发经理建议/公众号干货自动入库，或上传报表算策略（支持 Ctrl+V 粘贴截图）..." onkeydown="handleEnter(event)"></textarea>
+          <button class="send-btn" id="send-btn" onclick="sendMessage()">发送</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 随身知识库浏览器 -->
+    <section class="panel" id="panel-kb">
+      <div class="card">
+        <h3>
+          <span>📂 GitHub 私有知识库实时调阅</span>
+          <button class="btn-outline" onclick="refreshKB()">🔄 刷新同步</button>
+        </h3>
+        <div class="folder-tabs">
+          <button class="chip" onclick="loadFolder('INDEX.md')">📋 总索引 (INDEX)</button>
+          <button class="chip" onclick="loadFolder('01_平台官方政策')">01_平台官方政策</button>
+          <button class="chip" onclick="loadFolder('02_经理实战内参')">02_经理实战内参</button>
+          <button class="chip" onclick="loadFolder('03_沃尔玛广告策略')">03_沃尔玛广告策略</button>
+          <button class="chip" onclick="loadFolder('04_周度数据与复盘')">04_周度数据与复盘</button>
+        </div>
+        <input type="text" id="kb-search" placeholder="🔍 输入关键词快速过滤当前文档列表（如：第一竞价、LQS、WFS）..." oninput="filterDocs()" style="width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:8px;margin-bottom:12px;" />
+        <div id="kb-list"></div>
+      </div>
+      <div class="card" id="kb-viewer" style="display:none;">
+        <h3>
+          <span id="kb-doc-title">文档内容</span>
+          <button class="btn-outline" onclick="document.getElementById('kb-viewer').style.display='none'">关闭阅读</button>
+        </h3>
+        <div id="kb-doc-body" class="msg ai" style="max-width:100%;border:none;padding:6px 0;"></div>
+      </div>
+    </section>
+
+    <!-- 3. 报表秒算仪（零Token纯确定性引擎） -->
+    <section class="panel" id="panel-calc">
+      <div class="card">
+        <h3>
+          <span>⚡ 沃尔玛报表硬核秒算台（100% 代码精算 · 零误差）</span>
+          <div style="display:flex;gap:8px;">
+            <button class="btn-outline" onclick="loadSampleToCalc()">🧪 载入样例数据</button>
+            <button class="btn-primary" onclick="document.getElementById('calc-file').click()">📂 导入 CSV/Excel</button>
+            <input type="file" id="calc-file" accept=".csv,.xlsx,.xls" style="display:none" onchange="handleSheetUpload(event, true)" />
+          </div>
+        </h3>
+        <p class="form-hint">直接拖入 Walmart Connect 搜索词报表或商品运营表，毫秒级揪出“第一竞价冤枉钱”、“0单垃圾词”、“LQS低分漏斗”与“Buy Box / WFS 库存警报”。</p>
+      </div>
+
+      <div id="calc-results" style="display:none;">
+        <div class="grid-4" id="calc-kpis"></div>
+        <div style="margin-bottom:16px;">
+          <button class="btn-primary" onclick="sendCalcToAI()">🤖 将此精确体检结果发给电子员工，结合 GitHub 知识库生成调价执行单</button>
+        </div>
+        <div class="card" id="calc-tables"></div>
+      </div>
+    </section>
+
+    <!-- 4. 钥匙与配置保险箱 -->
+    <section class="panel" id="panel-settings">
+      <div class="card" style="border-color:#93c5fd;background:#f0f7ff;">
+        <h3>📲 跨设备（电脑 ↔ iPad ↔ 手机）1 秒免输钥匙配对</h3>
+        <p class="form-hint" style="margin-bottom:10px;">不用在 iPad 或手机屏幕上费力敲长串密码！在电脑端点击“复制配对码”，通过微信文件传输助手或隔空投送发到 iPad，粘贴点击“一键激活”即可同步全部钥匙、对话记录与知识库（激活后记得随手撤回/删掉聊天里的配对码保安全）。</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+          <button class="btn-primary" onclick="copyDevicePairingCode()">📋 在电脑点此：一键复制【跨设备配对码】</button>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <input type="password" id="pairing-input" placeholder="在 iPad / 手机上：将配对码粘贴在此处..." style="flex:1;padding:9px 12px;border:1px solid #93c5fd;border-radius:8px;background:#fff;" />
+          <button class="btn-primary" style="background:#16a34a;" onclick="applyDevicePairingCode()">⚡ 一键激活并同步</button>
+        </div>
+        <div id="pairing-msg" style="margin-top:8px;font-size:13px;"></div>
+      </div>
+
+      <div class="card">
+        <h3>🔐 独立钥匙保险箱（仅加密保存在您当前设备本地浏览器）</h3>
+        <p class="form-hint" style="margin-bottom:14px;">本终端采用 BYOK（自带钥匙）无服务器直连架构，您的 GitHub Token 与 AI Key 只存在当前设备本地，直接请求 GitHub 与大模型官方接口，绝不经过任何第三方服务器。</p>
+
+        <div class="form-group">
+          <label>1. GitHub 仓库全名（格式：用户名/仓库名）</label>
+          <input type="text" id="cfg-repo" placeholder="例如：zhangsan/walmart-brain" />
+        </div>
+        <div class="form-group">
+          <label>2. GitHub 档案柜钥匙（Personal Access Token）</label>
+          <input type="password" id="cfg-ghtoken" placeholder="粘贴 github_pat_... 开头的密钥" />
+          <div class="form-hint">用于电子员工直接读写私有仓库中的四大文件夹与 INDEX.md。</div>
+        </div>
+
+        <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;" />
+
+        <div class="form-group">
+          <label>3. AI 大脑接口类型</label>
+          <select id="cfg-provider" onchange="toggleProviderHint()">
+            <option value="gemini">Google Gemini 官方接口（推荐，支持多模态识图且有免费额度）</option>
+            <option value="openai">OpenAI 兼容接口（支持 OpenAI / OpenRouter / Claude 等）</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>4. AI API Key</label>
+          <input type="password" id="cfg-aikey" placeholder="粘贴您的 Gemini API Key (AIzaSy...) 或 sk-..." />
+          <div class="form-hint" id="provider-hint">可在 Google AI Studio (aistudio.google.com) 免费一键获取 Gemini API Key。</div>
+        </div>
+        <div class="form-group">
+          <label>5. 模型名称（及可选自定义 Base URL）</label>
+          <div style="display:flex;gap:8px;">
+            <input type="text" id="cfg-model" value="gemini-3.8-flash" placeholder="例如 gemini-3.8-flash（会自动跳过无免费额度的模型）" />
+            <input type="text" id="cfg-baseurl" placeholder="仅OpenAI兼容需填，如 https://api.openai.com/v1" />
+          </div>
+        </div>
+
+        <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;" />
+
+        <h3 style="margin-bottom:12px;">🎯 沃尔玛诊断基准线设置</h3>
+        <div class="grid-4">
+          <div class="form-group">
+            <label>目标盈亏 ROAS 线</label>
+            <input type="number" step="0.1" id="cfg-roas" value="3.5" />
+          </div>
+          <div class="form-group">
+            <label>0单止损花费线 ($)</label>
+            <input type="number" step="1" id="cfg-waste" value="15" />
+          </div>
+          <div class="form-group">
+            <label>LQS 质量分及格线</label>
+            <input type="number" step="1" id="cfg-lqs" value="75" />
+          </div>
+          <div class="form-group">
+            <label>WFS 低库存预警线</label>
+            <input type="number" step="1" id="cfg-wfs" value="30" />
+          </div>
+        </div>
+
+        <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;" />
+
+        <h3 style="margin-bottom:12px;">🤖 全自动读取与存档模式设置</h3>
+        <div class="form-group" style="display:flex;align-items:center;gap:10px;">
+          <input type="checkbox" id="cfg-autosync" checked style="width:18px;height:18px;cursor:pointer;" />
+          <label for="cfg-autosync" style="margin:0;cursor:pointer;">开启【全自动巡检存档模式】（打开工作台及每 4 小时自动拉取未收录的沃尔玛官方新推文并入库）</label>
+        </div>
+        <div class="form-group">
+          <label>可选追加公众号 RSS 订阅地址（如 WeWe-RSS 链接，多个用英文逗号隔开，留空则默认巡检沃尔玛官方中文资讯库）</label>
+          <input type="text" id="cfg-rss" placeholder="选填，例如 http://localhost:4000/feeds/MP_WXS_xxx.rss" />
+        </div>
+
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button class="btn-primary" onclick="saveSettings()">💾 保存配置到本地</button>
+          <button class="btn-outline" onclick="testGitHubConnection()">🔌 测试 GitHub 仓库连接</button>
+          <button class="btn-outline" onclick="initGitHubBrainStructure()" style="border-color:#0071dc;color:#0071dc;">🚀 一键初始化沃尔玛四大抽屉到 GitHub</button>
+          <button class="btn-outline" onclick="testAIConnection()">⚡ 测试 AI 大脑连通</button>
+        </div>
+        <div id="cfg-test-msg" style="margin-top:12px;font-size:13px;"></div>
+      </div>
+    </section>
+  </main>
+
+<script>
+// ==================== 内置沃尔玛核心基准知识（离线/未连GitHub时亦可使用） ====================
+const BUILTIN_WALMART_KB = `
+【基准秘籍1：沃尔玛比价与Buy Box铁律】
+- 沃尔玛严查全网比价（Price Parity），若同款在站外更低价会直接导致丢失 Buy Box（低于80%高危）甚至下架，丢失购物车期间广告自动停投。优先排查价格与物流标签而非盲目加竞价。
+【基准秘籍2：LQS质量分与WFS库存铁律】
+- 投流放量前 LQS（商品质量分）须达 75-80 分以上；低于 75 分强行烧广告会导致高点击低转化漏损。主力款须配 WFS 两日达标签，库存低于 30 件时严禁盲目扩广告预算，防断货掉排名。
+【基准秘籍3：Walmart Connect 第一竞价机制SOP】
+- 沃尔玛采用第一竞价（First-Price Auction，出价多少成交就实扣多少，不同于亚马逊第二竞价）！
+- 高花费但 ROAS 低于盈亏线、且 CPC/Bid 虚高（如 >$1.2）的词，须阶梯下调竞价 15%-20% 挤出水分；
+- 花费超止损线且 0 出单的不相关词，立即加入 Negative Exact（精准否定）；
+- ROAS 远超目标线（>4.5）的黄金词，优先提升日预算或向 Search In-grid / Buy Box 广告位倾斜溢价，切勿盲目拉高基础 Bid。
+`;
+
+const SAMPLE_CSV = `SKU,Product Name,Campaign Name,Searched Keyword,Match Type,Bid,Impressions,Clicks,Ad Spend,Orders,Ad Sales,RoAS,LQS,Buy Box Winner %,WFS Inventory
+WM-HOME-01,Cordless Stick Vacuum 35KPa,SP_Manual_Core,cordless vacuum cleaner,Exact,2.45,18500,210,495.60,18,1079.82,2.18,86,96,142
+WM-HOME-01,Cordless Stick Vacuum 35KPa,SP_Manual_Core,lightweight stick vacuum for pet hair,Exact,0.88,12400,165,138.60,22,1319.78,9.52,86,96,142
+WM-HOME-01,Cordless Stick Vacuum 35KPa,SP_Auto_Discovery,cheap robot mop parts,Auto,0.95,6200,46,41.40,0,0.00,0.00,86,96,142
+WM-KITCH-02,Stainless Air Fryer 6QT,SP_Manual_AirFryer,6qt air fryer toaster oven,Phrase,1.35,9800,115,148.35,3,239.97,1.62,62,92,85
+WM-KITCH-02,Stainless Air Fryer 6QT,SP_Auto_AirFryer,free replacement air fryer basket,Auto,0.75,4100,32,23.68,0,0.00,0.00,62,92,85
+WM-PATIO-03,Solar Outdoor String Lights 48FT,SP_Manual_Patio,waterproof patio string lights,Exact,0.68,15600,240,156.00,34,985.66,6.32,88,98,14
+WM-BATH-04,Memory Foam Bath Mat Set,SP_Manual_Bath,non slip bathroom rug,Broad,1.10,3200,28,29.40,1,24.99,0.85,81,54,210`;
+
+// ==================== 全局状态 ====================
+let pendingImages = []; // Array of { mimeType, base64, name } 支持多张小程序长文截图一次性投喂！
+let pendingSheetSummary = null; // 确定性精算结果对象
+let lastDiagnosisReport = "";
+let currentDocsCache = [];
+let chatHistory = []; // 跨设备（电脑/iPad/手机）实时云同步对话记忆
+const CHAT_SYNC_PATH = '00_云端同步对话记忆/chat_sync.json';
+
+function detectDeviceLabel() {
+  const ua = navigator.userAgent || '';
+  if (/iPad/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return '📱 iPad';
+  if (/iPhone|Android|Mobile/i.test(ua)) return '📱 手机';
+  return '💻 电脑';
+}
+
+function cleanRepoInput(raw) {
+  let s = (raw || '').trim();
+  s = s.replace(/^https?:\/\/(www\.)?github\.com\//i, '');
+  s = s.replace(/^github\.com\//i, '');
+  s = s.replace(/\.git$/i, '');
+  s = s.replace(/\s+/g, '');
+  const parts = s.split('/').filter(Boolean);
+  if (parts.length >= 2) return `${parts[0]}/${parts[1]}`;
+  return s;
+}
+
+function cleanAsciiKey(raw) {
+  return (raw || '').replace(/^Bearer\s+/i, '').replace(/[^\x21-\x7E]/g, '').trim();
+}
+
+function getCfg() {
+  let savedModel = (localStorage.getItem('wm_model') || '').trim();
+  if (!savedModel || /omni|2\.5-flash|3\.0-flash/i.test(savedModel)) {
+    savedModel = 'gemini-3.8-flash';
+    localStorage.setItem('wm_model', savedModel);
+  }
+  return {
+    repo: cleanRepoInput(localStorage.getItem('wm_repo') || ''),
+    ghToken: cleanAsciiKey(localStorage.getItem('wm_ghtoken') || ''),
+    provider: localStorage.getItem('wm_provider') || 'gemini',
+    aiKey: cleanAsciiKey(localStorage.getItem('wm_aikey') || ''),
+    model: savedModel,
+    baseUrl: (localStorage.getItem('wm_baseurl') || 'https://api.openai.com/v1').trim(),
+    targetRoas: parseFloat(localStorage.getItem('wm_roas') || '3.5'),
+    wasteLimit: parseFloat(localStorage.getItem('wm_waste') || '15'),
+    minLqs: parseFloat(localStorage.getItem('wm_lqs') || '75'),
+    minWfs: parseFloat(localStorage.getItem('wm_wfs') || '30'),
+    autoSync: localStorage.getItem('wm_autosync') !== '0',
+    extraRss: (localStorage.getItem('wm_rss') || '').trim()
+  };
+}
+
+function loadSettingsUI() {
+  const c = getCfg();
+  document.getElementById('cfg-repo').value = c.repo;
+  document.getElementById('cfg-ghtoken').value = c.ghToken;
+  document.getElementById('cfg-provider').value = c.provider;
+  document.getElementById('cfg-aikey').value = c.aiKey;
+  document.getElementById('cfg-model').value = c.model;
+  document.getElementById('cfg-baseurl').value = c.baseUrl;
+  document.getElementById('cfg-roas').value = c.targetRoas;
+  document.getElementById('cfg-waste').value = c.wasteLimit;
+  document.getElementById('cfg-lqs').value = c.minLqs;
+  document.getElementById('cfg-wfs').value = c.minWfs;
+  document.getElementById('cfg-autosync').checked = c.autoSync;
+  document.getElementById('cfg-rss').value = c.extraRss;
+  updateStatusDots();
+}
+
+function saveSettings() {
+  const cleanedRepo = cleanRepoInput(document.getElementById('cfg-repo').value);
+  const cleanedGhToken = cleanAsciiKey(document.getElementById('cfg-ghtoken').value);
+  const cleanedAiKey = cleanAsciiKey(document.getElementById('cfg-aikey').value);
+  document.getElementById('cfg-repo').value = cleanedRepo;
+  document.getElementById('cfg-ghtoken').value = cleanedGhToken;
+  document.getElementById('cfg-aikey').value = cleanedAiKey;
+
+  localStorage.setItem('wm_repo', cleanedRepo);
+  localStorage.setItem('wm_ghtoken', cleanedGhToken);
+  localStorage.setItem('wm_provider', document.getElementById('cfg-provider').value);
+  localStorage.setItem('wm_aikey', cleanedAiKey);
+  localStorage.setItem('wm_model', document.getElementById('cfg-model').value.trim());
+  localStorage.setItem('wm_baseurl', document.getElementById('cfg-baseurl').value.trim());
+  localStorage.setItem('wm_roas', document.getElementById('cfg-roas').value);
+  localStorage.setItem('wm_waste', document.getElementById('cfg-waste').value);
+  localStorage.setItem('wm_lqs', document.getElementById('cfg-lqs').value);
+  localStorage.setItem('wm_wfs', document.getElementById('cfg-wfs').value);
+  localStorage.setItem('wm_autosync', document.getElementById('cfg-autosync').checked ? '1' : '0');
+  localStorage.setItem('wm_rss', document.getElementById('cfg-rss').value.trim());
+  updateStatusDots();
+  showCfgMsg('✅ 配置已自动清洗格式并保存在本地浏览器！', '#16a34a');
+}
+
+function updateStatusDots() {
+  const c = getCfg();
+  const dotGh = document.getElementById('dot-gh');
+  const txtGh = document.getElementById('txt-gh');
+  const dotAi = document.getElementById('dot-ai');
+  const txtAi = document.getElementById('txt-ai');
+  if (c.repo && c.ghToken) {
+    dotGh.className = 'dot ok'; txtGh.textContent = c.repo;
+    document.getElementById('repo-badge').textContent = '🔒 ' + c.repo;
+  } else {
+    dotGh.className = 'dot warn'; txtGh.textContent = '未配置钥匙';
+  }
+  if (c.aiKey) {
+    dotAi.className = 'dot ok'; txtAi.textContent = c.model;
+  } else {
+    dotAi.className = 'dot warn'; txtAi.textContent = '未配置 Key';
+  }
+}
+
+function showCfgMsg(msg, color) {
+  const el = document.getElementById('cfg-test-msg');
+  el.style.color = color;
+  el.innerHTML = msg;
+}
+
+function toggleProviderHint() {
+  const p = document.getElementById('cfg-provider').value;
+  const m = document.getElementById('cfg-model');
+  if (p === 'gemini') {
+    if (m.value.startsWith('gpt')) m.value = 'gemini-3.8-flash';
+    document.getElementById('provider-hint').textContent = '可在 Google AI Studio (aistudio.google.com) 免费一键获取 Gemini API Key。';
+  } else {
+    if (m.value.startsWith('gemini')) m.value = 'gpt-4o';
+    document.getElementById('provider-hint').textContent = '支持 OpenAI、OpenRouter 等任何兼容 /chat/completions 的国际接口。';
+  }
+}
+
+function switchTab(name, btn) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('panel-' + name).classList.add('active');
+  if (btn) btn.classList.add('active');
+  const titles = {
+    chat: '💬 沃尔玛全能电子员工',
+    kb: '📚 随身知识库（GitHub 实时同步）',
+    calc: '📊 沃尔玛报表硬核秒算台',
+    settings: '⚙️ 钥匙保险箱与经营参数'
+  };
+  document.getElementById('topbar-title').textContent = titles[name];
+  if (name === 'kb') refreshKB();
+}
+
+// ==================== UTF-8 安全的 GitHub API 读写引擎 ====================
+function utf8ToBase64(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  bytes.forEach(b => bin += String.fromCharCode(b));
+  return btoa(bin);
+}
+
+function base64ToUtf8(b64) {
+  const clean = b64.replace(/\s/g, '');
+  const bin = atob(clean);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder('utf-8').decode(bytes);
+}
+
+async function fetchWithRetry(url, options, retries = 3) {
+  let lastErr;
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      return await fetch(url, options);
+    } catch (err) {
+      lastErr = err;
+      if (attempt < retries) {
+        await new Promise(r => setTimeout(r, 1200 * attempt));
+      }
+    }
+  }
+  throw new Error(
+    `网络请求未能到达 GitHub 接口 (${lastErr.message})。<br/>` +
+    `👉 常见原因排查：<br/>` +
+    `1) 请检查上方【仓库全名】是否为 <code>用户名/walmart-brain</code> 格式（不要只填 walmart-brain）；<br/>` +
+    `2) 国内直连 <code>api.github.com</code> 偶有网络阻断，若您开了代理/VPN请确保开启全局或将 <code>api.github.com</code> 加入规则；<br/>` +
+    `3) 若浏览器装有广告拦截插件（如 AdBlock/Brave Shield），请对本页面暂时关闭。`
+  );
+}
+
+async function ghRequest(path, method = 'GET', body = null) {
+  const c = getCfg();
+  if (!c.repo || !c.ghToken) throw new Error('尚未配置 GitHub 仓库名与钥匙，请先前往【⚙️ 钥匙与配置】填写。');
+  if (!/^[^/]+\/[^/]+$/.test(c.repo)) {
+    throw new Error(`仓库全名格式不正确（当前为 "${c.repo}"）！请填写为 <b>您的GitHub用户名/walmart-brain</b> 格式。`);
+  }
+  const encodedPath = path ? '/' + path.split('/').map(encodeURIComponent).join('/') : '';
+  const url = `https://api.github.com/repos/${c.repo}/contents${encodedPath}`;
+  const headers = {
+    'Authorization': `Bearer ${c.ghToken}`,
+    'Accept': 'application/vnd.github+json'
+  };
+  if (body) headers['Content-Type'] = 'application/json';
+  const res = await fetchWithRetry(url, { method, headers, body: body ? JSON.stringify(body) : null, cache: 'no-store' });
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(`GitHub 接口返回 ${res.status}: ${err.message || res.statusText}`);
+  }
+  return await res.json();
+}
+
+async function ghWriteFile(filePath, contentStr, commitMsg) {
+  const existing = await ghRequest(filePath, 'GET');
+  const payload = {
+    message: commitMsg,
+    content: utf8ToBase64(contentStr)
+  };
+  if (existing && existing.sha) payload.sha = existing.sha;
+  return await ghRequest(filePath, 'PUT', payload);
+}
+
+async function ghAppendIndex(dateStr, category, filePath, summary) {
+  let indexContent = '';
+  const existing = await ghRequest('INDEX.md', 'GET');
+  if (existing && existing.content) {
+    indexContent = base64ToUtf8(existing.content);
+  } else {
+    indexContent = `# 🧠 Walmart Brain · 沃尔玛跨境电商专属知识与策略总索引\n\n| 收录日期 | 所属板块 | 文档标题与路径 | 核心一句话摘要 |\n| :--- | :--- | :--- | :--- |\n`;
+  }
+  const fileName = filePath.split('/').pop();
+  const newRow = `| ${dateStr} | ${category} | [${fileName}](${filePath}) | ${summary.replace(/\|/g, '｜')} |`;
+  if (!indexContent.includes(filePath)) {
+    indexContent = indexContent.trimEnd() + '\n' + newRow + '\n';
+    await ghWriteFile('INDEX.md', indexContent, `📚 自动更新总索引: ${fileName}`);
+  }
+}
+
+async function fetchLiveKBContext() {
+  const c = getCfg();
+  if (!c.repo || !c.ghToken) return BUILTIN_WALMART_KB;
+  try {
+    let context = '';
+    const idx = await ghRequest('INDEX.md', 'GET');
+    if (idx && idx.content) {
+      context += `【GitHub 仓库总目录 INDEX.md】:\n${base64ToUtf8(idx.content)}\n\n`;
+    }
+    const folders = ['02_经理实战内参', '03_沃尔玛广告策略', '01_平台官方政策'];
+    for (const folder of folders) {
+      const list = await ghRequest(folder, 'GET');
+      if (Array.isArray(list)) {
+        const mdFiles = list.filter(f => f.name.endsWith('.md') && f.name !== 'README.md').slice(-2);
+        for (const f of mdFiles) {
+          const detail = await ghRequest(f.path, 'GET');
+          if (detail && detail.content) {
+            context += `--- 知识库原文 (${f.path}) ---\n${base64ToUtf8(detail.content).slice(0, 1800)}\n\n`;
+          }
+        }
+      }
+    }
+    return context || BUILTIN_WALMART_KB;
+  } catch (e) {
+    console.warn('读取实时知识库失败，回退内置基准库:', e);
+    return BUILTIN_WALMART_KB;
+  }
+}
+
+// ==================== 沃尔玛确定性报表精算引擎（100% 精准零幻觉） ====================
+function parseCSVFallback(text) {
+  const lines = text.trim().split(/\r?\n/);
+  if (lines.length < 2) return [];
+  const splitLine = (line) => {
+    const res = []; let cur = ''; let inQ = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') inQ = !inQ;
+      else if (ch === ',' && !inQ) { res.push(cur.trim()); cur = ''; }
+      else cur += ch;
+    }
+    res.push(cur.trim());
+    return res;
+  };
+  const headers = splitLine(lines[0]);
+  return lines.slice(1).filter(l => l.trim()).map(l => {
+    const vals = splitLine(l);
+    const obj = {};
+    headers.forEach((h, idx) => obj[h] = vals[idx] ?? '');
+    return obj;
+  });
+}
+
+function findCol(row, candidates) {
+  const keys = Object.keys(row);
+  for (const cand of candidates) {
+    const exact = keys.find(k => k.trim().toLowerCase() === cand.toLowerCase());
+    if (exact !== undefined) return exact;
+  }
+  for (const cand of candidates) {
+    const partial = keys.find(k => k.trim().toLowerCase().includes(cand.toLowerCase()));
+    if (partial !== undefined) return partial;
+  }
+  return null;
+}
+
+function toNum(val) {
+  if (val === undefined || val === null || val === '') return 0;
+  if (typeof val === 'number') return val;
+  const cleaned = String(val).replace(/[$,%￥,\s]/g, '');
+  const n = parseFloat(cleaned);
+  return isNaN(n) ? 0 : n;
+}
+
+function analyzeWalmartRows(rows) {
+  if (!rows || !rows.length) throw new Error('表格为空或无法识别数据行');
+  const c = getCfg();
+  const sample = rows[0];
+
+  const colSku = findCol(sample, ['SKU', 'Item ID', 'Item', '商品编码']);
+  const colName = findCol(sample, ['Product Name', 'Item Name', '商品名称', '标题']);
+  const colCamp = findCol(sample, ['Campaign Name', 'Campaign', '广告活动']);
+  const colKw = findCol(sample, ['Searched Keyword', 'Bidded Keyword', 'Keyword', 'Search Term', '搜索词', '关键词']);
+  const colBid = findCol(sample, ['Bid', 'Keyword Bid', '出价', '竞价']);
+  const colImp = findCol(sample, ['Impressions', '曝光量', '展示量']);
+  const colClicks = findCol(sample, ['Clicks', '点击量', '点击']);
+  const colSpend = findCol(sample, ['Ad Spend', 'Total Spend', 'Spend', 'Cost', '广告花费', '花费']);
+  const colOrders = findCol(sample, ['Orders', 'Units Sold', 'Attributed Orders', 'Conversion', '订单数', '出单']);
+  const colSales = findCol(sample, ['Ad Sales', 'Total Attributed Sales', 'Attributed Sales', 'GMV', 'Sales', '广告销售额', '销售额']);
+  const colLqs = findCol(sample, ['LQS', 'Listing Quality Score', 'Quality Score', '质量分']);
+  const colBuyBox = findCol(sample, ['Buy Box Winner %', 'Buy Box Win Rate', 'Buy Box %', 'BuyBox', '购物车']);
+  const colWfs = findCol(sample, ['WFS Inventory', 'WFS Available', 'Available Units', 'Inventory', '库存']);
+
+  let totalSpend = 0, totalSales = 0, totalClicks = 0, totalImp = 0, totalOrders = 0;
+  const firstPriceBleeders = [];
+  const zeroOrderWaste = [];
+  const goldenWinners = [];
+  const skuAlertsMap = new Map();
+
+  rows.forEach(r => {
+    const sku = colSku ? String(r[colSku] || '-') : '-';
+    const name = colName ? String(r[colName] || '') : '';
+    const camp = colCamp ? String(r[colCamp] || '-') : '-';
+    const kw = colKw ? String(r[colKw] || sku) : sku;
+    const bid = colBid ? toNum(r[colBid]) : 0;
+    const imp = colImp ? toNum(r[colImp]) : 0;
+    const clicks = colClicks ? toNum(r[colClicks]) : 0;
+    const spend = colSpend ? toNum(r[colSpend]) : 0;
+    const orders = colOrders ? toNum(r[colOrders]) : 0;
+    const sales = colSales ? toNum(r[colSales]) : 0;
+    const roas = spend > 0 ? (sales / spend) : 0;
+    const cpc = clicks > 0 ? (spend / clicks) : 0;
+    const cvr = clicks > 0 ? ((orders / clicks) * 100) : 0;
+
+    totalSpend += spend;
+    totalSales += sales;
+    totalClicks += clicks;
+    totalImp += imp;
+    totalOrders += orders;
+
+    // 1. 第一竞价虚高烧钱词（有出单或高花费，ROAS < 目标线，且 CPC 或 Bid 偏高）
+    if (spend >= c.wasteLimit && orders > 0 && roas < c.targetRoas) {
+      const suggestedBid = (bid > 0 ? bid * 0.8 : cpc * 0.8).toFixed(2);
+      firstPriceBleeders.push({ sku, camp, kw, bid: bid || cpc, cpc, spend, sales, roas, cvr, suggestedBid });
+    }
+    // 2. 零转化黑洞垃圾词（花费 >= 止损线 且 0 单）
+    if (spend >= c.wasteLimit && orders === 0) {
+      zeroOrderWaste.push({ sku, camp, kw, clicks, spend });
+    }
+    // 3. 高 ROAS 黄金放量词
+    if (orders >= 2 && roas >= c.targetRoas * 1.2) {
+      goldenWinners.push({ sku, camp, kw, bid: bid || cpc, orders, spend, sales, roas, cvr });
+    }
+
+    // 4. 商品级 LQS / Buy Box / WFS 库存体检
+    const lqs = colLqs && r[colLqs] !== '' ? toNum(r[colLqs]) : null;
+    const bb = colBuyBox && r[colBuyBox] !== '' ? toNum(r[colBuyBox]) : null;
+    const wfs = colWfs && r[colWfs] !== '' ? toNum(r[colWfs]) : null;
+
+    if (sku !== '-' && !skuAlertsMap.has(sku)) {
+      const issues = [];
+      if (lqs !== null && lqs > 0 && lqs < c.minLqs) issues.push(`LQS偏低(${lqs}分 < ${c.minLqs})`);
+      if (bb !== null && bb > 0 && bb < 80) issues.push(`BuyBox告警(${bb}% < 80%，严查比价)`);
+      if (wfs !== null && wfs < c.minWfs) issues.push(`WFS库存告急(仅剩${wfs}件)`);
+      if (issues.length > 0) {
+        skuAlertsMap.set(sku, { sku, name, lqs, bb, wfs, issues: issues.join('；') });
+      }
+    }
+  });
+
+  firstPriceBleeders.sort((a, b) => b.spend - a.spend);
+  zeroOrderWaste.sort((a, b) => b.spend - a.spend);
+  goldenWinners.sort((a, b) => b.sales - a.sales);
+
+  const overallRoas = totalSpend > 0 ? (totalSales / totalSpend) : 0;
+  const overallCpc = totalClicks > 0 ? (totalSpend / totalClicks) : 0;
+  const overallCvr = totalClicks > 0 ? ((totalOrders / totalClicks) * 100) : 0;
+
+  let textReport = `### 📊 沃尔玛报表代码精算体检摘要（共扫描 ${rows.length} 行数据）\n`;
+  textReport += `- **总广告花费**：$${totalSpend.toFixed(2)} | **总广告销售额**：$${totalSales.toFixed(2)} | **综合 ROAS**：${overallRoas.toFixed(2)} (目标线 ${c.targetRoas})\n`;
+  textReport += `- **总曝光**：${totalImp} | **总点击**：${totalClicks} | **平均 CPC**：$${overallCpc.toFixed(2)} | **总订单**：${totalOrders} | **转化率 CVR**：${overallCvr.toFixed(2)}%\n\n`;
+
+  textReport += `#### 🔴 1. 疑似“第一竞价”出价虚高亏损项 (${firstPriceBleeders.length} 项)\n`;
+  firstPriceBleeders.slice(0, 10).forEach(x => {
+    textReport += `- [${x.sku}] 词/组 \`${x.kw}\` (${x.camp})：当前出价/CPC $${x.bid.toFixed(2)}，花费 $${x.spend.toFixed(2)}，销售额 $${x.sales.toFixed(2)}，**ROAS仅 ${x.roas.toFixed(2)}**（建议初筛阶梯降价至 ~$${x.suggestedBid}）\n`;
+  });
+
+  textReport += `\n#### ⚫ 2. 高花费 0 出单止损/否词清单 (${zeroOrderWaste.length} 项)\n`;
+  zeroOrderWaste.slice(0, 10).forEach(x => {
+    textReport += `- [${x.sku}] 搜索词 \`${x.kw}\` (${x.camp})：点击 ${x.clicks} 次，白烧 **$${x.spend.toFixed(2)}** 且 0 出单 -> 建议加入精准否定(Negative Exact)\n`;
+  });
+
+  textReport += `\n#### 🟢 3. 高 ROAS 黄金放量项 (${goldenWinners.length} 项)\n`;
+  goldenWinners.slice(0, 10).forEach(x => {
+    textReport += `- [${x.sku}] 词 \`${x.kw}\`：出价 $${x.bid.toFixed(2)}，出单 ${x.orders} 单，花费 $${x.spend.toFixed(2)}，销售额 $${x.sales.toFixed(2)}，**ROAS高达 ${x.roas.toFixed(2)}** (CVR ${x.cvr.toFixed(1)}%)\n`;
+  });
+
+  const skuAlerts = Array.from(skuAlertsMap.values());
+  textReport += `\n#### ⚠️ 4. Listing 运营底层警报 (LQS / 购物车 / WFS库存：${skuAlerts.length} 个SKU)\n`;
+  skuAlerts.forEach(x => {
+    textReport += `- **${x.sku}** (${x.name})：${x.issues}\n`;
+  });
+
+  return {
+    rowCount: rows.length,
+    totalSpend, totalSales, overallRoas, overallCpc, overallCvr, totalOrders,
+    firstPriceBleeders, zeroOrderWaste, goldenWinners, skuAlerts,
+    textReport
+  };
+}
+
+// ==================== 大模型调用引擎（自动寻找有免费额度的 Gemini 模型 + 多图识图） ====================
+async function getFreeTierGeminiModelQueue(apiKey, hintErrorMsg = '') {
+  const queue = [];
+  const addUnique = (m) => { if (m && !queue.includes(m)) queue.push(m); };
+
+  const suggested = hintErrorMsg.match(/use\s+models\/([a-zA-Z0-9._-]+)/i);
+  if (suggested && suggested[1]) addUnique(suggested[1]);
+
+  // 优先放入 Google 官方免费层主力 Flash 模型（严格排在付费专属 omni 模型之前！）
+  ['gemini-3.8-flash', 'gemini-3.8-flash-lite', 'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.0-flash'].forEach(addUnique);
+
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`);
+    if (res.ok) {
+      const data = await res.json();
+      const allValid = (data.models || [])
+        .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+        .map(m => m.name.replace(/^models\//, ''))
+        .filter(n => /^gemini/i.test(n) && !/(omni|tts|image|embedding|aqa|imagen|veo|audio|robotics|computer-use|live)/i.test(n));
+
+      // 数字版本号开头的标准 flash 优先（如 gemini-3.8-flash），绝不先选 omni！
+      const numberedFlash = allValid.filter(n => /^gemini-\d.*flash/i.test(n)).sort().reverse();
+      const otherFlash = allValid.filter(n => /flash/i.test(n));
+      [...numberedFlash, ...otherFlash, ...allValid].forEach(addUnique);
+    }
+  } catch (e) {
+    console.warn('获取模型列表异常:', e);
+  }
+  return queue;
+}
+
+async function callLLM(systemPrompt, userText, imagesArr = [], jsonMode = false) {
+  const c = getCfg();
+  if (!c.aiKey) {
+    throw new Error('尚未填写 AI API Key！请点击左侧/下方【⚙️ 钥匙与配置】填入您的 Gemini API Key 或 OpenAI Key。');
+  }
+  const imgs = Array.isArray(imagesArr) ? imagesArr : (imagesArr ? [imagesArr] : []);
+
+  if (c.provider === 'gemini') {
+    const parts = [{ text: userText }];
+    imgs.forEach(img => {
+      parts.push({ inline_data: { mime_type: img.mimeType, data: img.base64 } });
+    });
+    const genCfg = { temperature: 0.25 };
+    if (jsonMode) genCfg.responseMimeType = 'application/json';
+    const payload = {
+      system_instruction: { parts: [{ text: systemPrompt }] },
+      contents: [{ role: 'user', parts }],
+      generationConfig: genCfg
+    };
+
+    const initialModel = c.model.replace(/^models\//, '');
+    let modelsToTry = [initialModel];
+    let fetchedQueue = false;
+    let lastErrMsg = '';
+    let lastStatus = 0;
+
+    for (let idx = 0; idx < modelsToTry.length && idx < 10; idx++) {
+      const targetModel = modelsToTry[idx];
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${targetModel}:generateContent?key=${c.aiKey}`;
+      const res = await fetchWithRetry(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }, 2);
+
+      if (res.ok) {
+        if (targetModel !== initialModel && !/omni/i.test(targetModel)) {
+          localStorage.setItem('wm_model', targetModel);
+          const modelInput = document.getElementById('cfg-model');
+          if (modelInput) modelInput.value = targetModel;
+          updateStatusDots();
+        }
+        const data = await res.json();
+        return data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '未返回内容';
+      }
+
+      const err = await res.json().catch(() => ({}));
+      lastErrMsg = err.error?.message || res.statusText || '';
+      lastStatus = res.status;
+
+      // 遇到 404(模型停用)、429(单模型配额限制)、503/500/502/504(服务器高峰拥堵 High Demand) 时，自动无缝切换备用 Flash/Lite 模型！
+      const shouldFailover = [404, 429, 500, 502, 503, 504].includes(res.status);
+      if (shouldFailover) {
+        if (!fetchedQueue) {
+          fetchedQueue = true;
+          const backupQueue = await getFreeTierGeminiModelQueue(c.aiKey, lastErrMsg);
+          backupQueue.forEach(m => { if (!modelsToTry.includes(m)) modelsToTry.push(m); });
+        }
+        await new Promise(r => setTimeout(r, 1200));
+        continue;
+      }
+      break;
+    }
+
+    if (lastStatus === 429 && /limit:\s*0\b/i.test(lastErrMsg)) {
+      throw new Error(
+        `您当前所有 Gemini 模型的免费额度均显示为 <code>limit: 0</code>！<br/>` +
+        `💡 <b>99% 的原因是科学上网节点地区限制</b>：Google 官方对【香港、欧洲、英国】节点的未绑卡免费账号会将额度锁为 0。<br/>` +
+        `👉 <b>只需把您的 VPN/代理节点切换到【美国 / 新加坡 / 日本 / 台湾】</b>，刷新页面即可立即恢复免费额度！`
+      );
+    }
+    throw new Error(`Gemini 接口错误 (${lastStatus}): ${lastErrMsg}`);
+  } else {
+    const url = `${c.baseUrl.replace(/\/$/, '')}/chat/completions`;
+    const userContent = imgs.length > 0
+      ? [{ type: 'text', text: userText }, ...imgs.map(img => ({ type: 'image_url', image_url: { url: `data:${img.mimeType};base64,${img.base64}` } }))]
+      : userText;
+    const res = await fetchWithRetry(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${c.aiKey}` },
+      body: JSON.stringify({
+        model: c.model,
+        temperature: 0.25,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userContent }
+        ]
+      })
+    }, 2);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(`AI 接口错误 (${res.status}): ${err.error?.message || res.statusText}`);
+    }
+    const data = await res.json();
+    return data.choices?.[0]?.message?.content || '未返回内容';
+  }
+}
+
+// ==================== 跨设备云端对话同步与配对引擎 ====================
+function formatMsgHtml(role, mdOrText, metaLabel = '', extraActionHtml = '') {
+  const metaHtml = metaLabel ? `<div style="font-size:11px;opacity:0.65;margin-bottom:4px;">${metaLabel}</div>` : '';
+  const bodyHtml = (role === 'ai' && window.marked) ? marked.parse(mdOrText) : mdOrText.replace(/\n/g, '<br/>');
+  return metaHtml + bodyHtml + extraActionHtml;
+}
+
+function appendChatMsg(role, htmlContent, extraActionHtml = '', metaLabel = '') {
+  const stream = document.getElementById('chat-stream');
+  const div = document.createElement('div');
+  div.className = `msg ${role}`;
+  div.innerHTML = formatMsgHtml(role, htmlContent, metaLabel, extraActionHtml);
+  stream.appendChild(div);
+  stream.scrollTop = stream.scrollHeight;
+  return div;
+}
+
+function renderFullChatStream() {
+  const stream = document.getElementById('chat-stream');
+  const welcomeCard = stream.firstElementChild ? stream.firstElementChild.outerHTML : '';
+  stream.innerHTML = welcomeCard;
+  chatHistory.forEach(item => {
+    appendChatMsg(item.role, item.content, '', `${item.device || '☁️ 云端'} · ${item.time || ''}`);
+  });
+}
+
+async function pullCloudChatHistory(showNotice = false) {
+  const c = getCfg();
+  if (!c.repo || !c.ghToken) return;
+  try {
+    const file = await ghRequest(CHAT_SYNC_PATH, 'GET');
+    if (file && file.content) {
+      const remoteArr = JSON.parse(base64ToUtf8(file.content));
+      if (Array.isArray(remoteArr)) {
+        if (JSON.stringify(remoteArr.map(x => x.id)) !== JSON.stringify(chatHistory.map(x => x.id))) {
+          chatHistory = remoteArr;
+          renderFullChatStream();
+        }
+        if (showNotice) {
+          const badge = document.getElementById('repo-badge');
+          const old = badge.textContent;
+          badge.textContent = `✅ 已同步 (${chatHistory.length}条记录)`;
+          setTimeout(() => badge.textContent = old, 2200);
+        }
+      }
+    } else if (showNotice) {
+      alert('云端暂无历史对话，您发送第一条消息后将自动开启跨端同步！');
+    }
+  } catch (e) {
+    console.warn('拉取云端对话记录异常:', e.message);
+  }
+}
+
+async function recordAndSyncChatTurn(newEntries) {
+  const nowStr = new Date().toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+  const dev = detectDeviceLabel();
+  const stamped = newEntries.map((e, i) => ({
+    id: `${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+    role: e.role,
+    content: e.content,
+    device: dev,
+    time: nowStr
+  }));
+  chatHistory.push(...stamped);
+
+  const c = getCfg();
+  if (!c.repo || !c.ghToken) return;
+  try {
+    // 合并云端最新记录（防止电脑与 iPad 同时发消息互相覆盖）
+    const remoteFile = await ghRequest(CHAT_SYNC_PATH, 'GET');
+    let merged = [...chatHistory];
+    if (remoteFile && remoteFile.content) {
+      try {
+        const remoteList = JSON.parse(base64ToUtf8(remoteFile.content));
+        if (Array.isArray(remoteList)) {
+          const map = new Map();
+          [...remoteList, ...chatHistory].forEach(m => map.set(m.id, m));
+          merged = Array.from(map.values()).sort((a, b) => String(a.id).localeCompare(String(b.id)));
+        }
+      } catch (_) {}
+    }
+    // 保持最近 60 条活跃上下文，轻快秒同步
+    chatHistory = merged.slice(-60);
+    await ghWriteFile(CHAT_SYNC_PATH, JSON.stringify(chatHistory, null, 2), `💬 跨端对话同步 (${dev})`);
+  } catch (e) {
+    console.warn('同步云端对话失败:', e.message);
+  }
+}
+
+async function archiveAndClearChat() {
+  if (!chatHistory.length) return;
+  if (!confirm('是否将当前对话归档保存到 GitHub 历史记录，并清空当前屏幕开启新话题？（电脑、iPad、手机将同步开启新话题）')) return;
+  const c = getCfg();
+  try {
+    if (c.repo && c.ghToken) {
+      const today = new Date().toISOString().slice(0, 10);
+      const hm = new Date().toTimeString().slice(0, 5).replace(':', '');
+      const mdLog = `# 💬 跨端工作讨论归档 (${today} ${hm})\n\n` +
+        chatHistory.map(m => `### ${m.role === 'user' ? '🧑 主人' : '🤖 电子员工'} (${m.device} · ${m.time})\n${m.content}\n`).join('\n---\n\n');
+      await ghWriteFile(`00_云端同步对话记忆/讨论归档_${today}_${hm}.md`, mdLog, `🗂️ 归档历史讨论记录`);
+      chatHistory = [];
+      await ghWriteFile(CHAT_SYNC_PATH, '[]', '🧹 开启新话题');
+    } else {
+      chatHistory = [];
+    }
+    renderFullChatStream();
+  } catch (e) {
+    alert('归档失败: ' + e.message);
+  }
+}
+
+function buildRecentChatContext() {
+  if (!chatHistory.length) return '';
+  return chatHistory.slice(-8).map(m => `[${m.role === 'user' ? '主人' : '电子员工'} (${m.device} ${m.time})]: ${m.content.slice(0, 800)}`).join('\n\n');
+}
+
+function copyDevicePairingCode() {
+  saveSettings();
+  const c = getCfg();
+  const msgEl = document.getElementById('pairing-msg');
+  if (!c.repo || !c.ghToken || !c.aiKey) {
+    msgEl.style.color = '#dc2626';
+    msgEl.textContent = '⚠️ 请先在下方填好 GitHub 仓库、GitHub 钥匙和 AI Key，再复制配对码！';
+    return;
+  }
+  const bundle = utf8ToBase64(JSON.stringify(c));
+  const code = `WMBRAIN::${bundle}`;
+  navigator.clipboard.writeText(code).then(() => {
+    msgEl.style.color = '#16a34a';
+    msgEl.innerHTML = '✅ <b>配对码已复制到剪贴板！</b>现在把它发到您的 iPad / 手机，在 iPad 页面粘贴点击【⚡ 一键激活并同步】即可！';
+  }).catch(() => {
+    document.getElementById('pairing-input').type = 'text';
+    document.getElementById('pairing-input').value = code;
+    msgEl.style.color = '#0369a1';
+    msgEl.textContent = '请长按全选复制上方输入框内的 WMBRAIN:: 配对码发送到 iPad。';
+  });
+}
+
+async function applyDevicePairingCode() {
+  const raw = (document.getElementById('pairing-input').value || '').trim();
+  const msgEl = document.getElementById('pairing-msg');
+  if (!raw.startsWith('WMBRAIN::')) {
+    msgEl.style.color = '#dc2626';
+    msgEl.textContent = '❌ 配对码格式不正确，必须以 WMBRAIN:: 开头！';
+    return;
+  }
+  try {
+    const parsed = JSON.parse(base64ToUtf8(raw.slice('WMBRAIN::'.length)));
+    localStorage.setItem('wm_repo', parsed.repo || '');
+    localStorage.setItem('wm_ghtoken', parsed.ghToken || '');
+    localStorage.setItem('wm_provider', parsed.provider || 'gemini');
+    localStorage.setItem('wm_aikey', parsed.aiKey || '');
+    localStorage.setItem('wm_model', parsed.model || 'gemini-3.8-flash');
+    localStorage.setItem('wm_baseurl', parsed.baseUrl || 'https://api.openai.com/v1');
+    localStorage.setItem('wm_roas', String(parsed.targetRoas || 3.5));
+    localStorage.setItem('wm_waste', String(parsed.wasteLimit || 15));
+    localStorage.setItem('wm_lqs', String(parsed.minLqs || 75));
+    localStorage.setItem('wm_wfs', String(parsed.minWfs || 30));
+    loadSettingsUI();
+    document.getElementById('pairing-input').value = '';
+    msgEl.style.color = '#16a34a';
+    msgEl.innerHTML = '🎉 <b>设备激活成功！正在从 GitHub 同步您的全部电脑对话记录与知识库...</b>';
+    await pullCloudChatHistory(true);
+    setTimeout(() => switchTab('chat', document.querySelectorAll('.nav-btn')[0]), 900);
+  } catch (e) {
+    msgEl.style.color = '#dc2626';
+    msgEl.textContent = '❌ 解析配对码失败：' + e.message;
+  }
+}
+
+function renderAttachments() {
+  const box = document.getElementById('att-preview');
+  box.innerHTML = '';
+  pendingImages.forEach((img, idx) => {
+    box.innerHTML += `<span class="att-pill">🖼️ 图${idx + 1}: ${img.name} <button onclick="pendingImages.splice(${idx},1);renderAttachments()">×</button></span>`;
+  });
+  if (pendingSheetSummary) {
+    box.innerHTML += `<span class="att-pill">📊 已精算报表 (${pendingSheetSummary.rowCount}行 | ROAS ${pendingSheetSummary.overallRoas.toFixed(2)}) <button onclick="pendingSheetSummary=null;renderAttachments()">×</button></span>`;
+  }
+}
+
+function handleImageUpload(e) {
+  const files = Array.from(e.target.files || []);
+  files.forEach((file, idx) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const b64 = reader.result.split(',')[1];
+      pendingImages.push({ mimeType: file.type || 'image/png', base64: b64, name: file.name || `截图${idx + 1}.png` });
+      renderAttachments();
+    };
+    reader.readAsDataURL(file);
+  });
+  e.target.value = '';
+}
+
+// 支持电脑端 Ctrl+V 连续粘贴多张小程序/微信聊天截图/PPT截图
+document.addEventListener('paste', (e) => {
+  const items = e.clipboardData?.items || [];
+  for (const item of items) {
+    if (item.type.startsWith('image/')) {
+      const file = item.getAsFile();
+      const reader = new FileReader();
+      reader.onload = () => {
+        pendingImages.push({
+          mimeType: file.type,
+          base64: reader.result.split(',')[1],
+          name: `粘贴截图_${pendingImages.length + 1}.png`
+        });
+        renderAttachments();
+      };
+      reader.readAsDataURL(file);
+    }
+  }
+});
+
+function handleSheetUpload(e, isCalcTab) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (evt) => {
+    try {
+      let rows = [];
+      if (file.name.toLowerCase().endsWith('.csv') && !window.XLSX) {
+        rows = parseCSVFallback(new TextDecoder('utf-8').decode(evt.target.result));
+      } else {
+        const wb = XLSX.read(evt.target.result, { type: 'array' });
+        const firstSheet = wb.Sheets[wb.SheetNames[0]];
+        rows = XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
+      }
+      const result = analyzeWalmartRows(rows);
+      if (isCalcTab) {
+        renderCalcDashboard(result);
+      } else {
+        pendingSheetSummary = result;
+        renderAttachments();
+      }
+    } catch (err) {
+      alert('解析表格失败: ' + err.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+  e.target.value = '';
+}
+
+function handleEnter(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+}
+
+// ==================== 微信公众号 & 网页全文真机直连穿透引擎 ====================
+const LOCAL_ENGINE_URL = 'http://127.0.0.1:3210';
+let isLocalEngineReady = false;
+
+async function extractWebOrWechatArticle(url) {
+  // 优先通道 0 (王牌通道)：本机 Node.js 真机住宅网络 + 微信 UA 直连引擎（100% 绕过国外代理滑块 + 自动下载长图推文切片！）
+  try {
+    const r0 = await fetch(`${LOCAL_ENGINE_URL}/api/read-url?url=${encodeURIComponent(url)}`);
+    if (r0.ok) {
+      const data = await r0.json();
+      if (data.ok && ((data.text && data.text.length >= 60) || (data.images && data.images.length > 0))) {
+        return {
+          title: data.title || '',
+          author: data.author || '',
+          text: `标题：${data.title}\n来源：${data.author}\n原文链接：${url}\n\n正文内容：\n${data.text || '（本篇为沃尔玛公众号长图排版推文，请完整读取所附高清长图切片中的全部文字与表格！）'}`,
+          images: data.images || []
+        };
+      }
+    }
+  } catch (e) {
+    console.warn('本地真机直连引擎未响应，尝试云端备用通道:', e.message);
+  }
+
+  const isBlockedText = (t) => !t || t.length < 120 || /环境异常|完成验证后即可继续访问|参数错误|该内容已被发布者删除/.test(t);
+
+  // 备用通道 1 (异地手机端无本地服务时使用): Jina Reader
+  try {
+    const res1 = await fetch(`https://r.jina.ai/${url}`);
+    if (res1.ok) {
+      const mdText = await res1.text();
+      if (!isBlockedText(mdText)) {
+        return { title: '', author: '', text: mdText.slice(0, 18000), images: [] };
+      }
+    }
+  } catch (e) {
+    console.warn('备用通道1跳过:', e);
+  }
+
+  // 备用通道 2: AllOrigins
+  try {
+    const res2 = await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`);
+    if (res2.ok) {
+      const html = await res2.text();
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const title = (doc.querySelector('#activity-name')?.textContent || doc.title || '').trim();
+      const author = (doc.querySelector('#js_name')?.textContent || '').trim();
+      const bodyEl = doc.querySelector('#js_content') || doc.querySelector('article') || doc.body;
+      const bodyText = (bodyEl?.innerText || bodyEl?.textContent || '').replace(/\n{3,}/g, '\n\n').trim();
+      if (!isBlockedText(bodyText)) {
+        return {
+          title,
+          author,
+          text: `标题：${title}\n公众号/来源：${author}\n原文链接：${url}\n\n正文：\n${bodyText}`.slice(0, 18000),
+          images: []
+        };
+      }
+    }
+  } catch (e) {
+    console.warn('备用通道2跳过:', e);
+  }
+
+  return null;
+}
+
+async function sendMessage() {
+  const input = document.getElementById('chat-input');
+  const text = input.value.trim();
+  if (!text && pendingImages.length === 0 && !pendingSheetSummary) return;
+
+  const btn = document.getElementById('send-btn');
+  btn.disabled = true;
+
+  let userDisplay = text || (pendingSheetSummary ? '请结合知识库深度分析这份沃尔玛报表并制定执行方案' : '请帮我识别所附截图中的全部干货并归档进知识库');
+  if (pendingImages.length > 0) userDisplay = `🖼️ [附 ${pendingImages.length} 张截图]\n` + userDisplay;
+  if (pendingSheetSummary) userDisplay = `📊 [附已精算报表: ${pendingSheetSummary.rowCount}行]\n` + userDisplay;
+  appendChatMsg('user', userDisplay);
+
+  const imgsToSend = [...pendingImages];
+  const sheetToSend = pendingSheetSummary;
+  input.value = '';
+  pendingImages = [];
+  pendingSheetSummary = null;
+  renderAttachments();
+
+  const loadingDiv = appendChatMsg('ai', '⏳ 电子员工正在调取 GitHub 知识库并处理您的请求...');
+
+  try {
+    if (/#小程序:\/\//i.test(text) && imgsToSend.length === 0 && !/https?:\/\//i.test(text) && text.length < 200) {
+      loadingDiv.innerHTML =
+        `💡 <strong>检测到您粘贴的是【微信小程序口令】（<code>#小程序://...</code>）！</strong><br/><br/>` +
+        `现在您完全不用手动复制文章啦！请直接点击上方蓝色按钮 <b>【🤖 自动巡检沃尔玛最新文章并存档】</b>，电子员工会自动去把沃尔玛官方同步发布的最新文章抓进来归档！或者发 <code>https://mp.weixin.qq.com/s/...</code> 公众号链接，本地引擎会自动穿透读取（连长图推文都能自动读）！`;
+      btn.disabled = false;
+      return;
+    }
+
+    let enrichedText = text;
+    const urlMatch = text.match(/https?:\/\/[^\s"'<>]+/i);
+    if (urlMatch && text.replace(urlMatch[0], '').trim().length < 200) {
+      const targetUrl = urlMatch[0];
+      loadingDiv.innerHTML = `⚡ 正在通过本地真机直连引擎免验证穿透读取全文（含公众号长图自动拆解）：<br/><code>${targetUrl}</code> ...`;
+      const extracted = await extractWebOrWechatArticle(targetUrl);
+      if (extracted) {
+        if (extracted.images && extracted.images.length > 0) {
+          imgsToSend.push(...extracted.images);
+          loadingDiv.innerHTML = `✅ 已免验证直连穿透《<b>${extracted.title || '公众号文章'}</b>》！检测到本文为官方长图推文，已自动提取 <b>${extracted.images.length} 张高清内容长图</b>，正在由视觉大模型自动识图洗稿并锁入 GitHub...`;
+        } else {
+          loadingDiv.innerHTML = `✅ 已免验证直连穿透《<b>${extracted.title || '目标文章'}</b>》（共 ${extracted.text.length} 字），正在按沃尔玛标准自动洗稿并写入 GitHub 仓库...`;
+        }
+        enrichedText = `${text}\n\n【电子员工自动抓取到的原文（链接：${targetUrl}）】：\n${extracted.text}`;
+      } else {
+        const isMobile = detectDeviceLabel() !== '💻 电脑';
+        loadingDiv.innerHTML = isMobile
+          ? `⚠️ 该微信文章开启了防爬保护，iPad/手机外出无本地直连环境时，只需在 iPad 分屏或划屏截图点左下角 <b>📷 选图</b>（支持多张截图连选）或粘贴文字，我立刻看图识字归档至 GitHub！`
+          : `⚠️ 未能连接到本地真机直连引擎（<code>127.0.0.1:3210</code>）。请双击项目文件夹内的 <b><code>启动沃尔玛电子员工.bat</code></b> 开启直连穿透服务，即可 100% 免验证自动读取任何微信文章！`;
+        btn.disabled = false;
+        return;
+      }
+    }
+
+    const kbContext = await fetchLiveKBContext();
+    const recentChatCtx = buildRecentChatContext();
+    const today = new Date().toISOString().slice(0, 10);
+
+    // 判断意图：是“数据分析/策略提问/工作讨论”还是“资料投喂归档”？
+    const isArchiveExplicit = /存档|归档|入库|保存|收录|帮我存|请读取并归档/i.test(text);
+    const isAnalysisIntent = !isArchiveExplicit && (Boolean(sheetToSend) || (!urlMatch && imgsToSend.length === 0 && (chatHistory.length > 0 || /怎么|如何|为什么|分析|诊断|策略|调价|复盘|讨论|建议|觉得|ROAS|LQS|WFS|\?|？/i.test(text)) && !/经理刚说.*存档|公众号/i.test(text)));
+
+    if (isAnalysisIntent) {
+      const sysPrompt = `你是顶级的“沃尔玛跨境电商独立电子员工（数据分析与策略军师）”，正在通过云端同步记忆与主人在电脑、iPad、手机多端无缝协作。
+你必须严格结合【主人GitHub知识库中的真实策略】、【最近跨端对话上下文】与【确定性代码精算出的100%准确报表数据】做交叉诊断或工作讨论！
+核心原则：
+1. 严禁篡改或编造任何数字，一切以代码精算报告中的花费、销售额、ROAS、LQS、Buy Box%、WFS库存为准。
+2. 牢记沃尔玛与亚马逊的本质差异：
+   - Walmart Connect 采用【第一竞价机制（First-Price Auction）】，出价过高会按实出价扣费击穿ROAS，必须阶梯微降挤水分；
+   - 先查底层漏斗：若 Buy Box < 80%（严查全网比价 Price Parity）或 LQS < 75 分，必须先修链接/价格，禁止盲目加竞价；
+   - 若 WFS 库存告急（如 <30 件），即使是高 ROAS 爆款也严禁盲目拉高广告预算，防断货清零权重！
+3. 输出结构清晰、可直接落地的建议或操作表，明确标注引用了知识库哪条规则，并保持与此前跨端对话的连贯性。`;
+
+      const fullUserPrompt = `【当前日期】：${today}（当前终端：${detectDeviceLabel()}）\n\n` +
+        (recentChatCtx ? `【最近跨端同步对话记忆（电脑/iPad/手机连续上下文）】：\n${recentChatCtx}\n\n` : '') +
+        `【主人 GitHub 知识库核心上下文】：\n${kbContext}\n\n` +
+        (sheetToSend ? `【确定性引擎 100% 精准计算的沃尔玛报表结果】：\n${sheetToSend.textReport}\n\n` : '') +
+        `【主人的具体问题/讨论】：\n${text || '请全面诊断这份沃尔玛报表，给出具体到 SKU 和关键词的本周执行清单。'}`;
+
+      const reply = await callLLM(sysPrompt, fullUserPrompt, imgsToSend);
+      lastDiagnosisReport = `# ${today} 沃尔玛周度销售与广告诊断复盘\n\n` + (sheetToSend ? sheetToSend.textReport + '\n---\n\n' : '') + reply;
+
+      const saveBtnHtml = sheetToSend ? `<br/><button class="action-btn-inline" onclick="archiveDiagnosisReport()">📥 一键将本次复盘归档至 GitHub (04_周度数据与复盘)</button>` : '';
+      const nowMeta = `${detectDeviceLabel()} · 刚刚`;
+      loadingDiv.innerHTML = formatMsgHtml('ai', reply, nowMeta, saveBtnHtml);
+      await recordAndSyncChatTurn([
+        { role: 'user', content: userDisplay },
+        { role: 'ai', content: reply }
+      ]);
+    } else {
+      // 归档洗稿工作流
+      const sysPrompt = `你是专业的“沃尔玛跨境电商独立电子员工（知识清洗与GitHub档案员）”。
+请将主人发来的文字、经理分享要点或多张截图内容（请按顺序完整读取所有截图中的文字与数据表），提炼成结构化沃尔玛实战文档，并与已有知识库比对是否有策略冲突或更新。
+请严格只输出如下 JSON 格式（不要包裹多余解释，确保合法 JSON）：
+{
+  "folder": "01_平台官方政策 或 02_经理实战内参 或 03_沃尔玛广告策略",
+  "title": "简短清晰的文件标题（不含特殊符号，15字以内）",
+  "category": "所属板块（如 Walmart Connect广告 / LQS质量分 / WFS物流 / 比价与购物车 / 大促政策）",
+  "summary": "35字以内的一句话核心摘要，用于写入总索引",
+  "conflict_alert": "对比已有知识库，指出是否有冲突、迭代或互补之处（若无冲突填：与现有知识库策略一致，形成补充）",
+  "markdown_body": "完整的标准 Markdown 文档正文，必须包含：# 标题、收录日期(${today})、所属板块、🎯 3条核心可执行动作、🚨 避坑红线、📝 详细拆解"
+}`;
+
+      const fullUserPrompt = `【已有知识库索引与摘要（用于冲突检测）】：\n${kbContext}\n\n【主人本次发来待归档的原始资料】：\n${enrichedText || '请按顺序完整识别所附全部截图中的沃尔玛运营/政策/广告干货并合并整理归档。'}`;
+      const rawReply = await callLLM(sysPrompt, fullUserPrompt, imgsToSend, true);
+
+      const jsonMatch = rawReply.match(/\{[\s\S]*\}/);
+      if (!jsonMatch) throw new Error('模型返回格式异常，原文：\n' + rawReply);
+      const parsed = JSON.parse(jsonMatch[0]);
+
+      const safeTitle = (parsed.title || '沃尔玛实战笔记').replace(/[\\/:*?"<>|\s]+/g, '_');
+      const targetPath = `${parsed.folder}/${today}_${safeTitle}.md`;
+
+      const c = getCfg();
+      let ghStatusHtml = '';
+      if (c.repo && c.ghToken) {
+        const summaryWithSource = urlMatch ? `${parsed.summary} (源: ${urlMatch[0]})` : parsed.summary;
+        await ghWriteFile(targetPath, parsed.markdown_body, `📥 电子员工归档: ${safeTitle}`);
+        await ghAppendIndex(today, parsed.category, targetPath, summaryWithSource);
+        ghStatusHtml = `✅ **已自动锁入 GitHub 私有库**：\`${targetPath}\`（并已同步更新 \`INDEX.md\` 总目录）`;
+      } else {
+        ghStatusHtml = `⚠️ **已为您洗稿完毕**（尚未配置 GitHub 钥匙，暂未同步云端；配置后将自动写入 \`${targetPath}\`）`;
+      }
+
+      const finalDisplay = `${ghStatusHtml}\n\n- **一句话摘要**：${parsed.summary}\n- **🔄 知识库交叉比对**：${parsed.conflict_alert}\n\n---\n\n${parsed.markdown_body}`;
+      loadingDiv.innerHTML = formatMsgHtml('ai', finalDisplay, `${detectDeviceLabel()} · 刚刚`);
+      await recordAndSyncChatTurn([
+        { role: 'user', content: userDisplay },
+        { role: 'ai', content: `${ghStatusHtml}\n- **摘要**：${parsed.summary}\n- **冲突比对**：${parsed.conflict_alert}` }
+      ]);
+    }
+  } catch (err) {
+    loadingDiv.innerHTML = `<span style="color:#dc2626;font-weight:600;">❌ 执行遇到问题：</span> ${err.message}`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function archiveDiagnosisReport() {
+  if (!lastDiagnosisReport) return;
+  const today = new Date().toISOString().slice(0, 10);
+  const timeTag = new Date().toTimeString().slice(0, 5).replace(':', '');
+  const path = `04_周度数据与复盘/${today}_周度数据诊断与调价策略_${timeTag}.md`;
+  try {
+    await ghWriteFile(path, lastDiagnosisReport, `📊 归档周度销售与广告诊断复盘`);
+    await ghAppendIndex(today, '周度数据复盘', path, '基于真实报表的第一竞价调价、否词与Listing体检行动单');
+    appendChatMsg('ai', `✅ **复盘报告已成功归档至 GitHub**：\`${path}\`，并已登记到 \`INDEX.md\`！下周分析新报表时我会自动对照本次调价记录做效果复盘。`);
+  } catch (e) {
+    alert('写入 GitHub 失败：' + e.message);
+  }
+}
+
+// ==================== 快捷体验与秒算仪逻辑 ====================
+function fillTemplate(type) {
+  const input = document.getElementById('chat-input');
+  if (type === 'wechat') {
+    input.value = '请读取并归档这篇“沃尔玛全球电商”公众号文章：';
+    input.placeholder = '在此粘贴 https://mp.weixin.qq.com/s/... 公众号链接（或直接粘贴文章全文）后点发送！';
+  } else if (type === 'archive') {
+    input.value = '刚跟沃尔玛广告经理开完会，他强调两点：1. 旺季大促前两周先把手动精准核心词的 Search In-grid（搜索网格位）溢价调高 20%-30% 抢前排自然权重；2. LQS 分数低于 75 分的链接千万别开大词广泛匹配，转化率极差。帮我整理归档！';
+  } else {
+    input.value = '我准备上架一款客单价 $49.99 的家居收纳新品，已发 WFS 仓，请结合咱们知识库里的规则，给我一份前两周的 LQS 优化清单和 Walmart Connect 冷启动防踩坑出价方案。';
+  }
+  input.focus();
+}
+
+function loadSampleAndDiagnose() {
+  const rows = parseCSVFallback(SAMPLE_CSV);
+  pendingSheetSummary = analyzeWalmartRows(rows);
+  renderAttachments();
+  const c = getCfg();
+  if (!c.aiKey) {
+    // 即使还没填 AI Key，也立刻展示本地确定性引擎算出的惊艳体检报告！
+    appendChatMsg('user', '🧪 一键体验：载入沃尔玛内置测试报表进行全面体检');
+    appendChatMsg('ai', `⚡ **内置沃尔玛确定性代码引擎已完成毫秒级精算！**\n\n*(注：您尚未在【⚙️ 钥匙与配置】填入免费 Gemini API Key，以下为纯本地代码 100% 精准揪出的四大沃尔玛经营隐患；填入 AI Key 后我将进一步结合 GitHub 知识库为您撰写完整策略执行表)*\n\n` + pendingSheetSummary.textReport);
+    pendingSheetSummary = null;
+    renderAttachments();
+  } else {
+    document.getElementById('chat-input').value = '请结合咱们知识库里的沃尔玛第一竞价SOP、LQS规则和Buy Box比价红线，深度诊断这份报表，给我列出一份可以直接去后台操作的调价、否词与运营修复清单！';
+    sendMessage();
+  }
+}
+
+function loadSampleToCalc() {
+  const rows = parseCSVFallback(SAMPLE_CSV);
+  const res = analyzeWalmartRows(rows);
+  renderCalcDashboard(res);
+}
+
+function renderCalcDashboard(res) {
+  pendingSheetSummary = res;
+  document.getElementById('calc-results').style.display = 'block';
+  document.getElementById('calc-kpis').innerHTML = `
+    <div class="kpi"><div class="kpi-label">总广告花费 (Ad Spend)</div><div class="kpi-val">$${res.totalSpend.toFixed(2)}</div><div class="kpi-sub">平均点击花费 CPC: $${res.overallCpc.toFixed(2)}</div></div>
+    <div class="kpi"><div class="kpi-label">总广告销售额 (Ad Sales)</div><div class="kpi-val">$${res.totalSales.toFixed(2)}</div><div class="kpi-sub">总转化订单: ${res.totalOrders} 单 (CVR ${res.overallCvr.toFixed(1)}%)</div></div>
+    <div class="kpi"><div class="kpi-label">综合广告 ROAS</div><div class="kpi-val" style="color:${res.overallRoas >= getCfg().targetRoas ? '#16a34a' : '#d97706'}">${res.overallRoas.toFixed(2)}</div><div class="kpi-sub">目标盈亏基准线: ${getCfg().targetRoas}</div></div>
+    <div class="kpi"><div class="kpi-label">需立即处理异常项</div><div class="kpi-val" style="color:#dc2626">${res.firstPriceBleeders.length + res.zeroOrderWaste.length + res.skuAlerts.length} 项</div><div class="kpi-sub">降价 ${res.firstPriceBleeders.length} | 否词 ${res.zeroOrderWaste.length} | 链接警报 ${res.skuAlerts.length}</div></div>
+  `;
+
+  let html = `<h3>🔴 第一竞价虚高降价单 & ⚫ 零转化否词单</h3><table class="data-table"><thead><tr><th>诊断标签</th><th>SKU</th><th>搜索词 / 投放词</th><th>花费</th><th>销售额</th><th>ROAS</th><th>建议动作</th></tr></thead><tbody>`;
+  res.firstPriceBleeders.forEach(x => {
+    html += `<tr><td><span class="tag-amber">第一竞价虚高</span></td><td>${x.sku}</td><td>${x.kw}</td><td>$${x.spend.toFixed(2)}</td><td>$${x.sales.toFixed(2)}</td><td>${x.roas.toFixed(2)}</td><td>出价 $${x.bid.toFixed(2)} 过高，建议阶梯降至 <b>$${x.suggestedBid}</b></td></tr>`;
+  });
+  res.zeroOrderWaste.forEach(x => {
+    html += `<tr><td><span class="tag-red">0单止损否词</span></td><td>${x.sku}</td><td>${x.kw}</td><td>$${x.spend.toFixed(2)}</td><td>$0.00</td><td>0.00</td><td>点击 ${x.clicks} 次未出单，加入 <b>Negative Exact</b></td></tr>`;
+  });
+  res.goldenWinners.forEach(x => {
+    html += `<tr><td><span class="tag-green">高ROAS放量</span></td><td>${x.sku}</td><td>${x.kw}</td><td>$${x.spend.toFixed(2)}</td><td>$${x.sales.toFixed(2)}</td><td><b>${x.roas.toFixed(2)}</b></td><td>优先检查库存后提升预算 / Search In-grid 溢价</td></tr>`;
+  });
+  html += `</tbody></table>`;
+
+  if (res.skuAlerts.length > 0) {
+    html += `<h3 style="margin-top:18px;">⚠️ 沃尔玛底层 Listing 告警（LQS / 购物车 / WFS 库存）</h3><table class="data-table"><thead><tr><th>SKU</th><th>商品名称</th><th>检测到的风险项</th></tr></thead><tbody>`;
+    res.skuAlerts.forEach(a => {
+      html += `<tr><td><b>${a.sku}</b></td><td>${a.name}</td><td><span class="tag-red">${a.issues}</span></td></tr>`;
+    });
+    html += `</tbody></table>`;
+  }
+  document.getElementById('calc-tables').innerHTML = html;
+}
+
+function sendCalcToAI() {
+  switchTab('chat', document.querySelectorAll('.nav-btn')[0]);
+  renderAttachments();
+  document.getElementById('chat-input').value = '这是刚用秒算仪跑出来的沃尔玛报表结果，请结合 GitHub 知识库策略帮我生成完整的优先级执行方案！';
+  sendMessage();
+}
+
+// ==================== 随身知识库浏览逻辑 ====================
+async function refreshKB() {
+  await loadFolder('INDEX.md');
+}
+
+async function loadFolder(path) {
+  const listEl = document.getElementById('kb-list');
+  const viewerEl = document.getElementById('kb-viewer');
+  const c = getCfg();
+  if (!c.repo || !c.ghToken) {
+    listEl.innerHTML = `<div style="padding:14px;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;font-size:13px;color:#92400e;">
+      💡 您尚未在【⚙️ 钥匙与配置】连接 GitHub 仓库。以下展示内置的 3 篇沃尔玛核心基准策略供预览：<br/><br/>
+      <pre style="white-space:pre-wrap;font-family:inherit;">${BUILTIN_WALMART_KB}</pre>
+    </div>`;
+    return;
+  }
+  listEl.innerHTML = '⏳ 正在从 GitHub 私有仓库同步...';
+  try {
+    const res = await ghRequest(path, 'GET');
+    if (!res) {
+      listEl.innerHTML = '<div style="color:#64748b;font-size:13px;">该目录暂无文档，去对话页发一条干货让电子员工自动建档吧！</div>';
+      return;
+    }
+    if (!Array.isArray(res) && res.content) {
+      // 单个文件（如 INDEX.md）
+      listEl.innerHTML = '';
+      viewerEl.style.display = 'block';
+      document.getElementById('kb-doc-title').textContent = '📋 ' + res.path;
+      const md = base64ToUtf8(res.content);
+      document.getElementById('kb-doc-body').innerHTML = window.marked ? marked.parse(md) : md;
+      return;
+    }
+    viewerEl.style.display = 'none';
+    currentDocsCache = res.filter(x => x.type === 'file');
+    renderDocList(currentDocsCache);
+  } catch (e) {
+    listEl.innerHTML = `<span style="color:#dc2626;">读取失败：${e.message}</span>`;
+  }
+}
+
+function renderDocList(docs) {
+  const listEl = document.getElementById('kb-list');
+  if (!docs.length) {
+    listEl.innerHTML = '<div style="color:#64748b;font-size:13px;">未找到匹配的文档。</div>';
+    return;
+  }
+  listEl.innerHTML = docs.map(d => `
+    <div class="doc-item" onclick="openDoc('${d.path}')">
+      <div><strong>📄 ${d.name}</strong><div style="font-size:11.5px;color:#64748b;">路径: ${d.path}</div></div>
+      <span style="color:var(--wm-blue);font-size:13px;font-weight:600;">阅读 →</span>
+    </div>
+  `).join('');
+}
+
+function filterDocs() {
+  const q = document.getElementById('kb-search').value.trim().toLowerCase();
+  renderDocList(currentDocsCache.filter(d => d.name.toLowerCase().includes(q)));
+}
+
+async function openDoc(path) {
+  const viewerEl = document.getElementById('kb-viewer');
+  viewerEl.style.display = 'block';
+  document.getElementById('kb-doc-title').textContent = '⏳ 正在加载 ' + path + '...';
+  try {
+    const res = await ghRequest(path, 'GET');
+    const md = base64ToUtf8(res.content);
+    document.getElementById('kb-doc-title').textContent = '📄 ' + res.name;
+    document.getElementById('kb-doc-body').innerHTML = window.marked ? marked.parse(md) : md;
+    viewerEl.scrollIntoView({ behavior: 'smooth' });
+  } catch (e) {
+    document.getElementById('kb-doc-body').textContent = '加载失败: ' + e.message;
+  }
+}
+
+// ==================== 连通性一键自检 ====================
+async function testGitHubConnection() {
+  saveSettings();
+  showCfgMsg('⏳ 正在连接 GitHub 私有仓库（含自动重试）...', '#0369a1');
+  try {
+    const c = getCfg();
+    if (!/^[^/]+\/[^/]+$/.test(c.repo)) {
+      throw new Error(`仓库全名格式不正确（当前为 "${c.repo}"）！请填写为 <b>您的GitHub用户名/walmart-brain</b>（例如 zhangsan/walmart-brain）。`);
+    }
+    const res = await fetchWithRetry(`https://api.github.com/repos/${c.repo}`, {
+      headers: { 'Authorization': `Bearer ${c.ghToken}`, 'Accept': 'application/vnd.github+json' },
+      cache: 'no-store'
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(`HTTP ${res.status} (${err.message || ''})，请检查用户名/仓库名是否拼写正确，以及 Token 是否勾选了 Contents: Read and write 权限`);
+    }
+    const repoInfo = await res.json();
+    showCfgMsg(`✅ GitHub 连接成功！仓库：<b>${repoInfo.full_name}</b> (${repoInfo.private ? '🔒 私有安全仓库' : '⚠️ 公开仓库'})`, '#16a34a');
+  } catch (e) {
+    showCfgMsg('❌ GitHub 连接失败：' + e.message, '#dc2626');
+  }
+}
+
+async function initGitHubBrainStructure() {
+  saveSettings();
+  showCfgMsg('⏳ 正在向您的 GitHub 私有仓库自动创建沃尔玛四大抽屉与核心策略底座（免装Git，请稍候约5秒）...', '#0369a1');
+  const today = new Date().toISOString().slice(0, 10);
+  const seedFiles = [
+    {
+      path: '01_平台官方政策/2026-12-01_沃尔玛比价风控与BuyBox核心规则.md',
+      content: `# 沃尔玛比价风控（Price Parity）与 Buy Box 购物车核心规则\n\n- **收录日期**：${today}\n- **所属板块**：比价与购物车\n\n## 🎯 3条核心可执行动作\n1. 每周核查全网（亚马逊/独立站）同款到手价，确保沃尔玛不高于站外，维持 Buy Box Winner % >= 85%。\n2. 站外清仓促销时务必错开 UPC 或同步配置沃尔玛 Reduced Price 促销价。\n3. 当主力 SKU 自然流量与广告花费同时骤降时，第一顺位排查 Buy Box 是否丢失（丢失购物车期间广告自动停投）。\n\n## 🚨 避坑红线\n- 严禁突破沃尔玛 Pricing Rule 比价红线，否则直接触发失去购物车甚至 Unpublished 强制下架。\n`
+    },
+    {
+      path: '02_经理实战内参/2026-12-01_LQS商品质量分80+冲刺与WFS入仓实操.md',
+      content: `# LQS 商品质量分 80+ 冲刺与 WFS 入仓实操内参\n\n- **收录日期**：${today}\n- **所属板块**：LQS质量分 / WFS物流\n\n## 🎯 3条核心可执行动作\n1. 放大广告预算前，先补齐后台必填与推荐属性、优化标题（50-75字符），将 LQS 提升至 75-80 分以上。\n2. 主力款全面切入 WFS 官方仓获取 TwoDay 两日达绿标，提升自然权重与转化率。\n3. 维持 WFS 安全库存在 30-45 天，库存低于 30 件时严禁盲目拉高广告预算防断货。\n\n## 🚨 避坑红线\n- LQS 低于 60-75 分强行烧大词广告会导致严重的高点击、低转化漏损。\n`
+    },
+    {
+      path: '03_沃尔玛广告策略/2026-12-01_Walmart_Connect第一竞价机制与控ROAS策略.md',
+      content: `# Walmart Connect 第一竞价机制与控 ROAS 核心策略\n\n- **收录日期**：${today}\n- **所属板块**：Walmart Connect广告\n\n## 🎯 3条核心可执行动作\n1. 新词起步切忌照搬亚马逊高竞价！建议 $0.45~$0.85 底价起步，每3天按 $0.10~$0.15 阶梯试探。\n2. 高花费 0 出单的垃圾词立即加入 Negative Exact（精准否定）；有单但 ROAS 低于盈亏线的词阶梯下调竞价 15%~20%。\n3. 高 ROAS（>4.5）且库存充足的黄金词，优先提升日预算或向 Search In-grid / Buy Box 广告位倾斜溢价。\n\n## 🚨 避坑红线\n- 牢记沃尔玛是【第一竞价机制（First-Price Auction）】，出 $3.00 赢下点击就实扣 $3.00，盲目高出价会瞬间击穿 ROAS！\n`
+    },
+    {
+      path: '04_周度数据与复盘/README.md',
+      content: `# 📊 04_周度数据与复盘归档区\n\n本抽屉用于归档每周由沃尔玛独立电子员工生成的销售与广告精算诊断报告及调价追踪表。\n`
+    },
+    {
+      path: 'INDEX.md',
+      content: `# 🧠 Walmart Brain · 沃尔玛跨境电商专属知识与策略总索引\n\n| 收录日期 | 所属板块 | 文档标题与路径 | 核心一句话摘要 |\n| :--- | :--- | :--- | :--- |\n| ${today} | 比价与购物车 | [2026-12-01_沃尔玛比价风控与BuyBox核心规则.md](01_平台官方政策/2026-12-01_沃尔玛比价风控与BuyBox核心规则.md) | 严守全网最低到手价红线，防失去购物车与广告停投 |\n| ${today} | LQS与WFS | [2026-12-01_LQS商品质量分80+冲刺与WFS入仓实操.md](02_经理实战内参/2026-12-01_LQS商品质量分80+冲刺与WFS入仓实操.md) | 投流前先拉升 LQS>=75 分并监控 WFS 库存>=30件 |\n| ${today} | Walmart广告 | [2026-12-01_Walmart_Connect第一竞价机制与控ROAS策略.md](03_沃尔玛广告策略/2026-12-01_Walmart_Connect第一竞价机制与控ROAS策略.md) | 严防第一竞价虚高扣费，执行阶梯调价、精准否词与广告位溢价 |\n`
+    }
+  ];
+  try {
+    for (let i = 0; i < seedFiles.length; i++) {
+      const f = seedFiles[i];
+      showCfgMsg(`⏳ 正在写入 (${i + 1}/${seedFiles.length})：<code>${f.path}</code> ...`, '#0369a1');
+      await ghWriteFile(f.path, f.content, `🚀 初始化沃尔玛大脑底座: ${f.path}`);
+    }
+    showCfgMsg('🎉 <b>太棒了！四大专属抽屉 + 3篇沃尔玛核心秘籍 + INDEX总目录 已全部自动写入您的 GitHub 私有仓库！</b>现在可以切到【📚 随身知识库】或【💬 全能军师对话】直接使用了！', '#16a34a');
+  } catch (e) {
+    showCfgMsg('❌ 初始化失败：' + e.message, '#dc2626');
+  }
+}
+
+async function testAIConnection() {
+  saveSettings();
+  showCfgMsg('⏳ 正在唤醒 AI 大脑...', '#0369a1');
+  try {
+    const reply = await callLLM('用一句话简短回答。', '你好，请回复“沃尔玛电子员工大脑已就绪！”');
+    showCfgMsg(`✅ AI 大脑响应成功：<b>${reply}</b>`, '#16a34a');
+  } catch (e) {
+    showCfgMsg('❌ AI 连接失败：' + e.message, '#dc2626');
+  }
+}
+
+// ==================== 全自动巡检沃尔玛最新官方文章 & 自动洗稿入库引擎 ====================
+let isAutoSyncRunning = false;
+
+async function runAutoWalmartSync(isSilentAuto = false) {
+  if (isAutoSyncRunning) return;
+  const c = getCfg();
+  if (!c.repo || !c.ghToken || !c.aiKey) {
+    if (!isSilentAuto) {
+      appendChatMsg('ai', '⚠️ 请先在【⚙️ 钥匙与配置】确认 GitHub 仓库钥匙与 AI API Key 均已配置，即可开启全自动巡检入库！');
+    }
+    return;
+  }
+
+  isAutoSyncRunning = true;
+  let statusDiv = null;
+  if (!isSilentAuto) {
+    appendChatMsg('user', '🤖 启动全自动巡检：自动扫描沃尔玛最新官方文章、读取全文并归档入库');
+    statusDiv = appendChatMsg('ai', '⏳ **电子员工正在巡检沃尔玛全球电商官方资讯源 & 自定义订阅源，并核对您的 GitHub `INDEX.md` 查重...**');
+  }
+
+  try {
+    const discRes = await fetch(`${LOCAL_ENGINE_URL}/api/discover-walmart-news?extraRss=${encodeURIComponent(c.extraRss || '')}`);
+    if (!discRes.ok) throw new Error('本地直连巡检引擎未响应，请确认 server.js 正在运行');
+    const discData = await discRes.json();
+    const allItems = discData.items || [];
+
+    const idxFile = await ghRequest('INDEX.md', 'GET');
+    const existingIndexText = (idxFile && idxFile.content) ? base64ToUtf8(idxFile.content) : '';
+
+    // 过滤出尚未存档过的新文章
+    const unarchived = allItems.filter(item => !existingIndexText.includes(item.url));
+
+    if (unarchived.length === 0) {
+      localStorage.setItem('wm_last_autosync', String(Date.now()));
+      if (statusDiv) {
+        statusDiv.innerHTML = `✅ **巡检完毕**：当前沃尔玛官方最新发布的 ${allItems.length} 篇热点资讯已全部在您的 GitHub 仓库中，无需重复归档！`;
+      }
+      isAutoSyncRunning = false;
+      return;
+    }
+
+    // 每次自动精读并入库最新 2 篇（既快速又省额度，持续自动消化）
+    const batch = unarchived.slice(0, 2);
+    if (statusDiv) {
+      statusDiv.innerHTML = `📡 发现 **${unarchived.length}** 篇尚未入库的沃尔玛官方新推文！正在为您自动读取并归档最新 **${batch.length}** 篇...`;
+    } else {
+      statusDiv = appendChatMsg('ai', `🤖 **[后台全自动巡检触发]** 发现 ${unarchived.length} 篇未收录的沃尔玛官方新推文，正在自动读取并归档最新 ${batch.length} 篇...`);
+    }
+
+    const today = new Date().toISOString().slice(0, 10);
+    const archivedLogs = [];
+
+    for (let i = 0; i < batch.length; i++) {
+      const item = batch[i];
+      statusDiv.innerHTML = `⏳ **自动归档进度 (${i + 1}/${batch.length})**：正在直连读取《${item.title}》...`;
+      const extracted = await extractWebOrWechatArticle(item.url);
+      if (!extracted) continue;
+
+      const sysPrompt = `你是专业的“沃尔玛跨境电商独立电子员工（全自动情报档案员）”。
+请将自动抓取到的沃尔玛官方文章提炼成结构化实战文档。严格只输出如下合法 JSON：
+{
+  "folder": "01_平台官方政策 或 03_沃尔玛广告策略",
+  "title": "15字以内简短中文标题（不含标点符号）",
+  "category": "所属板块（如 大促政策 / WFS物流 / Walmart广告 / 运营工具 / 招商激励）",
+  "summary": "30字以内一句话核心摘要",
+  "markdown_body": "完整标准 Markdown 文档，必须包含：# 标题、收录日期(${today})、原文链接(${item.url})、🎯 3条核心可执行动作、🚨 避坑红线、📝 详细干货拆解"
+}`;
+      const rawReply = await callLLM(sysPrompt, extracted.text, extracted.images || [], true);
+      const jsonMatch = rawReply.match(/\{[\s\S]*\}/);
+      if (!jsonMatch) continue;
+      const parsed = JSON.parse(jsonMatch[0]);
+      const safeTitle = (parsed.title || '沃尔玛官方资讯').replace(/[\\/:*?"<>|\s]+/g, '_');
+      const targetPath = `${parsed.folder}/${today}_${safeTitle}.md`;
+
+      await ghWriteFile(targetPath, parsed.markdown_body, `🤖 自动巡检归档: ${safeTitle}`);
+      await ghAppendIndex(today, parsed.category, targetPath, `${parsed.summary} (源: ${item.url})`);
+      archivedLogs.push(`- ✅ **[${parsed.category}]** \`${targetPath}\` — ${parsed.summary}`);
+    }
+
+    localStorage.setItem('wm_last_autosync', String(Date.now()));
+    const remain = unarchived.length - batch.length;
+    const summaryMd =
+      `🎉 **全自动读取与归档完成！本次共锁入 GitHub 仓库 ${archivedLogs.length} 篇新文章：**\n\n` +
+      archivedLogs.join('\n') +
+      (remain > 0 ? `\n\n*(💡 队列中还有 ${remain} 篇历史未读官方干货，您可以再次点击上方【🤖 自动巡检沃尔玛最新文章并存档】继续批量入库，或交由后台定时自动消化！)*` : '');
+    statusDiv.innerHTML = window.marked ? marked.parse(summaryMd) : summaryMd;
+    await recordAndSyncChatTurn([{ role: 'ai', content: summaryMd }]);
+  } catch (e) {
+    if (statusDiv) {
+      statusDiv.innerHTML = `<span style="color:#dc2626;font-weight:600;">❌ 自动巡检异常：</span> ${e.message}`;
+    }
+  } finally {
+    isAutoSyncRunning = false;
+  }
+}
+
+async function bootLocalEngineAndSchedule() {
+  loadSettingsUI();
+  // 启动时立即拉取电脑/iPad/手机跨设备同步对话记忆
+  pullCloudChatHistory(false);
+
+  // 当从 iPad 切回电脑（或唤醒 iPad 屏幕）时，自动无感刷新最新对话！
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      pullCloudChatHistory(false);
+    }
+  });
+
+  const dotLocal = document.getElementById('dot-local');
+  const txtLocal = document.getElementById('txt-local');
+  try {
+    const r = await fetch(`${LOCAL_ENGINE_URL}/api/health`);
+    if (r.ok) {
+      isLocalEngineReady = true;
+      if (dotLocal) dotLocal.className = 'dot ok';
+      if (txtLocal) txtLocal.textContent = '真机免验证已就绪';
+    }
+  } catch (e) {
+    if (dotLocal) dotLocal.className = 'dot warn';
+    if (txtLocal) txtLocal.textContent = '异地云端直连模式';
+  }
+
+  // 若开启了【全自动巡检存档模式】，距离上次自动巡检超过 4 小时则自动后台静默巡检归档！
+  const checkAndAutoRun = () => {
+    const c = getCfg();
+    if (!isLocalEngineReady || !c.autoSync || !c.repo || !c.ghToken || !c.aiKey) return;
+    const last = parseInt(localStorage.getItem('wm_last_autosync') || '0', 10);
+    const FOUR_HOURS = 4 * 60 * 60 * 1000;
+    if (Date.now() - last > FOUR_HOURS) {
+      runAutoWalmartSync(true);
+    }
+  };
+  setTimeout(checkAndAutoRun, 2500);
+  setInterval(checkAndAutoRun, 30 * 60 * 1000);
+}
+
+window.addEventListener('DOMContentLoaded', bootLocalEngineAndSchedule);
+</script>
+</body>
+</html>

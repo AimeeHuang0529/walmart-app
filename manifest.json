@@ -1,0 +1,16 @@
+{
+  "name": "Walmart Brain · 沃尔玛独立电子员工",
+  "short_name": "沃尔玛军师",
+  "description": "独立的沃尔玛跨境电商专属知识库与销售广告精算电子员工终端",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f4f7fb",
+  "theme_color": "#0071dc",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230071dc'/><text x='50' y='66' font-size='52' text-anchor='middle' fill='%23ffc220' font-family='Arial' font-weight='bold'>W</text></svg>",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    }
+  ]
+}
